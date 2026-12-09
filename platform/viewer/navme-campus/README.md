@@ -1,0 +1,1 @@
+UNCC hybrid overview wrapper based on navme-maps/maps/uncc-main-campus. The dollhouse loads the colored campus surface from /campus-model/overview/ and displays the wayfinding category labels. Panorama assets remain on their configured host. Keep the platform and dashboard viewer modules synchronized.
