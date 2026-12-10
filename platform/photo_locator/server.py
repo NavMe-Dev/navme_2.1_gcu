@@ -1,4 +1,4 @@
-"""GCU scan retrieval from panorama faces; estimates a scan, not a precise device pose."""
+"""Campus scan retrieval from panorama faces; estimates a scan, not a precise device pose."""
 import argparse
 import base64
 import io
@@ -157,7 +157,7 @@ def serve(index, port):
                 locator.lock.release()
         def log_message(self, *args):
             pass  # Do not persist visitor photos or locations.
-    print(f'GCU photo locator ready on 127.0.0.1:{port}', flush=True)
+    print(f'{locator.building} photo locator ready on 127.0.0.1:{port}', flush=True)
     ThreadingHTTPServer(('127.0.0.1', port), Handler).serve_forever()
 
 
