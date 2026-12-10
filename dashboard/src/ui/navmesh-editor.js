@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { surfaceBrush } from './navmesh-brush.mjs';
 import { init, importNavMesh, exportNavMesh, getNavMeshPositionsAndIndices } from 'recast-navigation';
 import { generateTiledNavMesh } from '@recast-navigation/generators';
 import { getCanvas, getMultisetAnchor, raycastMapPoint } from '../ar/scene.js';
@@ -65,6 +66,19 @@ export function mountNavmeshEditor(mapReady = Promise.resolve()) {
     const world = raycastMapPoint(e.clientX,e.clientY,{mapOnly:true});
     return world && getMultisetAnchor().worldToLocal(world);
   }
+  const surfaceRay = new THREE.Raycaster();
+  function projectSurface(point) {
+    const anchor=getMultisetAnchor(),map=anchor?.getObjectByName('MapMesh');
+    if(!map)return null;
+    anchor.updateWorldMatrix(true,true);
+    const origin=anchor.localToWorld(new THREE.Vector3(point.x,point.y+.8,point.z));
+    const end=anchor.localToWorld(new THREE.Vector3(point.x,point.y-.8,point.z));
+    surfaceRay.set(origin,end.clone().sub(origin).normalize());
+    surfaceRay.far=origin.distanceTo(end);
+    const hits=surfaceRay.intersectObject(map,true).map(h=>anchor.worldToLocal(h.point.clone()));
+    hits.sort((a,b)=>Math.abs(a.y-point.y)-Math.abs(b.y-point.y));
+    return hits[0] || null;
+  }
   function brushOutline(center,end) {
     const r=shape.value==='Circle'?Math.max(.1,Math.hypot(end.x-center.x,end.z-center.z)):Math.max(.1,Math.min(10,Number(panel.querySelector('input').value)||.6));
     let brush=[];
@@ -73,16 +87,24 @@ export function mountNavmeshEditor(mapReady = Promise.resolve()) {
       if(X-x<.02 || Z-z<.02)return [];
       brush=[[x,z],[X,z],[X,Z],[x,Z]].map(([a,b])=>new THREE.Vector3(a,center.y,b));
     }else for(let i=0;i<24;i++){const a=i*Math.PI/12;brush.push(new THREE.Vector3(center.x+r*Math.cos(a),center.y,center.z+r*Math.sin(a)));}
+    const dx=end.x-center.x,dz=end.z-center.z,length2=dx*dx+dz*dz;
+    // The dragged endpoints select the floor/elevation, even across a staircase.
+    if(length2>.0001)for(const p of brush){
+      const t=Math.max(0,Math.min(1,((p.x-center.x)*dx+(p.z-center.z)*dz)/length2));
+      p.y=center.y+(end.y-center.y)*t;
+    }
     return brush;
   }
   function stamp(center,end) {
     const brush=brushOutline(center,end);
     if(!brush.length)return;
-    const box=new THREE.Box3().setFromPoints(brush);
+    const drawn=action.value==='Draw'?surfaceBrush(brush,projectSurface):null;
+    if(drawn && !drawn.length)return;
+    const box=new THREE.Box3().setFromPoints(drawn?drawn.flat():brush);
     box.min.y-=.45;box.max.y+=.45;
     const triBox=new THREE.Box3();
     triangles=triangles.flatMap(t=>box.intersectsBox(triBox.setFromPoints(t))?subtract(t,brush):[t]);
-    if(action.value==='Draw')for(let i=2;i<brush.length;i++)triangles.push([brush[0],brush[i],brush[i-1]]);
+    if(drawn)triangles.push(...drawn);
   }
   function pointer(e) {
     if(busy || action.value==='Orbit' || !overlay)return;
@@ -159,7 +181,7 @@ export function mountNavmeshEditor(mapReady = Promise.resolve()) {
     getMultisetAnchor().add(overlay,outline);repaint();
     canvas=getCanvas();
     for(const type of ['pointerdown','pointermove','pointerup','pointercancel'])canvas.addEventListener(type,pointer,{capture:true,signal:events.signal});
-    status.textContent='Drag on the floor to draw or erase. Orbit to change the view.';
+    status.textContent='Draw follows the building surface, including stairs and ramps. Drag along the stairs to extend the mesh. Orbit to change the view.';
   }
   save.onclick=async()=>{
     busy=true;save.disabled=undo.disabled=true;

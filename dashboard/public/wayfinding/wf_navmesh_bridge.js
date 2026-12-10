@@ -39,11 +39,11 @@
     opts = opts || {};
     ready = false;
     profile = opts.profile || 'default';
-    cfg = { explicitElevatorsOnly: slug === 'uncc-main-campus', floors: opts.floors || [], modelToLL: opts.modelToLL,
+    cfg = { explicitElevatorsOnly: true, floors: opts.floors || [], modelToLL: opts.modelToLL,
             levelYs: opts.levelYs || [], sweeps: opts.sweeps || [] };
     await ensureRuntime();
     var r = await fetch((window.WF_CONFIG?.apiBase || "/api/v1/public/") + "dashboard/buildings/" + encodeURIComponent(slug) + "/navmesh-url?profile=" + encodeURIComponent(profile),
-                        { headers: opts.headers || {} });
+                        { headers: opts.headers || {}, cache: "no-store" });
     if (!r.ok) throw new Error("no navmesh for " + slug + " (" + r.status + ")");
     var nm = await r.json();
     // Local mesh overrides belong to this viewer's asset directory. Absolute
@@ -51,10 +51,8 @@
     var meshUrl = /^\/[^/]+\.navmesh(?:\?.*)?$/.test(nm.url)
       ? new URL(nm.url.slice(1), document.baseURI).href : nm.url;
     await window.WFNavmeshRoute.load(meshUrl, slug + ':' + profile + ':' + meshUrl);
-    if (slug === 'uncc-main-campus') {
-      window.WFNavmeshRoute.setElevatorsEnabled(profile === 'step_free');
-    }
-    elevatorLinks = slug === 'uncc-main-campus' && profile === 'step_free'
+    window.WFNavmeshRoute.setElevatorsEnabled(profile === 'step_free');
+    elevatorLinks = profile === 'step_free'
       ? window.WFNavmeshRoute.getElevatorLinks() : [];
     WF.routeScanCopies = nm.route_scan_copies || {};
     ready = true;
@@ -82,26 +80,28 @@
   var estimateCache = new Map();
   WF.estimateProfile = function (slug, from, to, requested) {
     var key = JSON.stringify([slug,from,to,requested]);
-    if(estimateCache.has(key))return estimateCache.get(key);
+    // Re-resolve the uploaded mesh on every comparison; uploads replace its URL.
     var task = estimateQueue.then(async function () {
       await ensureRuntime();
       var router = window.WFNavmeshRoute.createRouter();
       try {
-        var response = await fetch((window.WF_CONFIG?.apiBase || '/api/v1/public/') + 'dashboard/buildings/' + encodeURIComponent(slug) + '/navmesh-url?profile=' + requested);
+        var response = await fetch((window.WF_CONFIG?.apiBase || '/api/v1/public/') + 'dashboard/buildings/' + encodeURIComponent(slug) + '/navmesh-url?profile=' + requested, {cache:"no-store"});
         if(!response.ok)throw new Error('Route unavailable');
         var info=await response.json();
         var url=/^\/[^/]+\.navmesh(?:\?.*)?$/.test(info.url)?new URL(info.url.slice(1),document.baseURI).href:info.url;
+        var versionKey=key+":"+url;
+        if(estimateCache.has(versionKey))return estimateCache.get(versionKey);
         await router.load(url,key);
-        if(slug==='uncc-main-campus')router.setElevatorsEnabled(requested==='step_free');
+        router.setElevatorsEnabled(requested==='step_free');
         var result=router.route(from,to);
         if(!result.ok || result.partial)return null;
-        return {time_s:Math.round(result.length_m/1.35),total_m:result.length_m};
+        var estimate={time_s:Math.round(result.length_m/1.35),total_m:result.length_m};
+        estimateCache.set(versionKey,estimate);
+        if(estimateCache.size>8)estimateCache.delete(estimateCache.keys().next().value);
+        return estimate;
       } finally {router.dispose();}
     });
     estimateQueue=task.catch(function () {});
-    estimateCache.set(key,task);
-    if(estimateCache.size>8)estimateCache.delete(estimateCache.keys().next().value);
-    task.catch(function () {estimateCache.delete(key);});
     return task;
   };
 
