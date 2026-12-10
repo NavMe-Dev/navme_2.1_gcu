@@ -128,12 +128,12 @@ function wfDbg(level, source, message, meta) {
     if (!p || p === "me") return;
     if (which === "to") {
       const face = p.rotation || ((p.expected_x != null) ? { x: p.expected_x, y: p.expected_y, z: p.expected_z } : { x: p.x, y: p.y, z: p.z });
-      if (p.is_scan_point && window.MpPreview.restoreScanPoint) window.MpPreview.restoreScanPoint(p, p.rotation);
-      else if (window.MpPreview.focusPoi) window.MpPreview.focusPoi(p, { legacyFace: face });
-      else window.MpPreview.focusAt({ x: p.x, y: p.y, z: p.z }, face);
+      if (p.is_scan_point && window.MpPreview.restoreScanPoint) window.MpPreview.restoreScanPoint(p, p.rotation, {instant:true});
+      else if (window.MpPreview.focusPoi) window.MpPreview.focusPoi(p, { legacyFace: face, instant:true });
+      else window.MpPreview.focusAt({ x: p.x, y: p.y, z: p.z }, face, undefined, {instant:true});
     } else {
-      if (window.MpPreview.focusPoi) window.MpPreview.focusPoi(p, { legacyFace: null });
-      else window.MpPreview.focusAt({ x: p.x, y: p.y, z: p.z }, null);
+      if (window.MpPreview.focusPoi) window.MpPreview.focusPoi(p, { legacyFace: null, instant:true });
+      else window.MpPreview.focusAt({ x: p.x, y: p.y, z: p.z }, null, undefined, {instant:true});
     }
   }
 
@@ -1795,11 +1795,11 @@ function wfDbg(level, source, message, meta) {
     };
     if ($("fromQ")) {
       $("fromQ").addEventListener("focus", () => mark("from"));
-      $("fromQ").addEventListener("click", () => mark("from"));
+      $("fromQ").addEventListener("click", () => { mark("from"); mpFocusSelection("from"); });
     }
     if ($("toQ")) {
       $("toQ").addEventListener("focus", () => mark("to"));
-      $("toQ").addEventListener("click", () => mark("to"));
+      $("toQ").addEventListener("click", () => { mark("to"); mpFocusSelection("to"); });
     }
   }
   bindDirFieldFocus();

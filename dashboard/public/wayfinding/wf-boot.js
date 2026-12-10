@@ -97,7 +97,7 @@
     try {
       const sbUrl = "https://fqivwmpjesptnkdrqoyi.supabase.co/rest/v1";
       const sbKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZxaXZ3bXBqZXNwdG5rZHJxb3lpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY3OTA4NTcsImV4cCI6MjExMjM2Njg1N30._TY0advsWK2BsZvDAxXNVvTfHqv0EVtPBZPgAMJ3ydo";
-      window.WF_SUPABASE = { url: sbUrl, anonKey: sbKey };
+      window.WF_SUPABASE = { url: sbUrl, anonKey: sbKey, navmeshProject: "GCU", buildingSlug: "gcu" };
       const hdrs = { apikey: sbKey, Authorization: "Bearer " + sbKey };
       const [catsRes, poisRes, linksRes, facRes, floorsRes, baseViewerData] = await Promise.all([
         fetch(sbUrl + "/navme_categories?select=*&order=sort_order.asc,name.asc", { headers: hdrs }),

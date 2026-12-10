@@ -291,6 +291,7 @@ function matterportTagsProxyPlugin() {
 }
 
 export default defineConfig({
+  worker: { format: 'es' },
   plugins: [
     {name:'scanpoint-save-entry',configureServer(server){
       server.middlewares.use((req,res,next)=>{
