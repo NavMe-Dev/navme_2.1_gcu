@@ -69,9 +69,9 @@
       // An explicit deep link must never open a different campus when its
       // publication is missing from this deployment's manifest.
       if (!b) throw new Error("Requested building is not published: " + slug);
-      // The UNC visitor experience lists only its own campus. Keep the shared
-      // publication unchanged on other venue URLs, including GCU's own page.
-      if (b.slug === "uncc-main-campus") manifest = { ...manifest, buildings: [b] };
+      // Scope the single-campus viewer to the selected building when it is a
+      // dedicated deployment (UNCC or GCU).
+      if (b.slug === "uncc-main-campus" || b.slug === "gcu") manifest = { ...manifest, buildings: [b] };
       base = join(C.apiBase, b.data);
       window.WF.building = b;
       window.WF.others = manifest.buildings.filter(x => x.slug !== b.slug).map(x => ({ ...x, dataUrl: join(C.apiBase, x.data) }));
@@ -95,20 +95,34 @@
     }
     const cfg = await J(join(base, "config.json"));
     try {
-      const sbUrl = "https://somapziltsuylyaudxex.supabase.co/rest/v1";
-      const sbKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNvbWFwemlsdHN1eWx5YXVkeGV4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYxODk1NzgsImV4cCI6MjExMTc2NTU3OH0.4Ewy_MQDJ5Ms0IyQQ68H5K9Ik4riazHq5e-XhOLT_rY";
+      const sbUrl = "https://fqivwmpjesptnkdrqoyi.supabase.co/rest/v1";
+      const sbKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZxaXZ3bXBqZXNwdG5rZHJxb3lpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY3OTA4NTcsImV4cCI6MjExMjM2Njg1N30._TY0advsWK2BsZvDAxXNVvTfHqv0EVtPBZPgAMJ3ydo";
       window.WF_SUPABASE = { url: sbUrl, anonKey: sbKey };
       const hdrs = { apikey: sbKey, Authorization: "Bearer " + sbKey };
-      const [catsRes, poisRes, linksRes, facRes] = await Promise.all([
+      const [catsRes, poisRes, linksRes, facRes, floorsRes, baseViewerData] = await Promise.all([
         fetch(sbUrl + "/navme_categories?select=*&order=sort_order.asc,name.asc", { headers: hdrs }),
         fetch(sbUrl + "/navme_pois?select=*&order=poi_name.asc", { headers: hdrs }),
         fetch(sbUrl + "/navme_poi_categories?select=poi_id,category_id,sort_order&order=sort_order.asc", { headers: hdrs }),
         fetch(sbUrl + "/navme_facilities?select=*&is_active=eq.true&order=facility_name.asc", { headers: hdrs }),
+        fetch(sbUrl + "/navme_floors?select=id,name,sort_order,slice_y&order=sort_order.asc", { headers: hdrs }),
+        window.WF.viewerData ? window.WF.viewerData.catch(() => null) : Promise.resolve(null),
       ]);
       if (catsRes.ok && poisRes.ok) {
-        const cats = await catsRes.json();
+        const sbCats = await catsRes.json();
+        const cats = sbCats.length ? sbCats : (baseViewerData && Array.isArray(baseViewerData.categories) ? baseViewerData.categories : []);
         const pois = await poisRes.json();
         const links = linksRes.ok ? await linksRes.json() : [];
+        const sbFloors = floorsRes.ok ? await floorsRes.json() : [];
+        const floorById = {};
+        sbFloors.forEach(f => {
+          const cfgFloor = Array.isArray(cfg.floors)
+            ? (cfg.floors.find(cf => Number(cf.ordinal) === Number(f.sort_order)) || cfg.floors[0])
+            : null;
+          floorById[f.id] = {
+            name: f.name || (cfgFloor && cfgFloor.label) || "",
+            id: (cfgFloor && cfgFloor.id) || f.id,
+          };
+        });
         const poiToCats = {};
         links.forEach(l => {
           if (!poiToCats[l.poi_id]) poiToCats[l.poi_id] = [];
@@ -118,7 +132,7 @@
         cats.forEach(c => { catById[c.id] = c.name; });
         const mappedCats = cats.map(c => ({ id: c.id, name: c.name, icon: c.icon_key || c.icon || "pin", icon_key: c.icon_key || c.icon || "pin", color: c.color || "#2563eb" }));
         const defaultFloorId = (cfg.floors && cfg.floors[0] && cfg.floors[0].id) || "";
-        const venueSlug = (window.WF.building && window.WF.building.slug) || cfg.slug || q.get("b") || "uncc-main-campus";
+        const venueSlug = (window.WF.building && window.WF.building.slug) || cfg.slug || q.get("b") || "gcu";
         const mappedPois = pois.map(p => {
           const allCids = [...(poiToCats[p.id] || [])];
           if (p.category_id && !allCids.includes(p.category_id)) allCids.unshift(p.category_id);
@@ -129,6 +143,7 @@
           const px = Number(p.pos_x ?? p.x ?? 0), py = Number(p.pos_y ?? p.y ?? 0), pz = Number(p.pos_z ?? p.z ?? 0);
           const hasExp = !!(Number(p.expected_pos_x) || Number(p.expected_pos_y) || Number(p.expected_pos_z));
           const ex = hasExp ? Number(p.expected_pos_x) : px, ey = hasExp ? Number(p.expected_pos_y) : py, ez = hasExp ? Number(p.expected_pos_z) : pz;
+          const mappedFloor = p.floor_id && floorById[p.floor_id];
           return {
             id: p.id, name: p.poi_name, venue: venueSlug,
             category: cname,
@@ -139,7 +154,8 @@
             category_ids: allCids,
             categories: [...allCids, ...allCnames],
             category_type: p.category_type || "",
-            floor: p.floor_name || "", floor_id: p.floor_id || defaultFloorId,
+            floor: (mappedFloor && mappedFloor.name) || p.floor_name || "",
+            floor_id: (mappedFloor && mappedFloor.id) || p.floor_id || defaultFloorId,
             x: px, y: -pz, z: py,
             sdk: { x: px, y: py, z: pz },
             expected_x: ex, expected_y: -ez, expected_z: ey,

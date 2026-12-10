@@ -903,7 +903,6 @@ function wfDbg(level, source, message, meta) {
           if (input) directionCategories[input.id] = catKey;
           closeAc();
           syncCategoryButtons(catKey);
-          document.body.classList.add("mp-sheet-shift");
           if (catKey === ALL_CAT) {
             showCategoryDirectory("half");
           } else {
@@ -973,7 +972,6 @@ function wfDbg(level, source, message, meta) {
     const title = (CHIPS().find(x => x[0] === c) || [, c])[1];
     S.categoryPoiIds = memberIds ? items.map(p => String(p.id)) : null;
     S.mode = "list"; showCategoryList(items, title, "peek");
-    document.body.classList.add("mp-sheet-shift");
     if (items.length) {
       const fl = items.map(p => p.floor); const F = fl.includes(wf.currentFloor()) ? wf.currentFloor() : fl[0]; wf.setFloor(F);
       fitLonLat(items.map(p => p.lonlat), 1.8);
@@ -3010,7 +3008,6 @@ function wfDbg(level, source, message, meta) {
     window.addEventListener("resize", () => { if (!sh.hidden) setSheetState(sh.dataset.state || "peek"); });
   }
   function closeSheet() {
-    document.body.classList.remove("mp-sheet-shift");
     const sh = $("sheet");
     sh.hidden = true;
     sh.style.height = "";

@@ -208,7 +208,7 @@ function spaWayfindingDevFallbackPlugin() {
           // The public Matterport viewer expects the platform API's published
           // manifest/config endpoints. Keep those requests on the local platform
           // API, backed by the dev Supabase project, when mounted in Studio.
-          const bootstrap = '<script>window.WF_CONFIG={apiBase:"http://127.0.0.1:8781/api/v1/public/",venue:"all",building:"uncc-main-campus"};(function(){var u=new URL(location.href);if(!u.searchParams.has("mp")){u.searchParams.set("mp","1");u.searchParams.set("b","uncc-main-campus");history.replaceState(null,"",u.toString());}})();</script>';
+          const bootstrap = '<script>window.WF_CONFIG={apiBase:"/api/v1/public/",venue:"all",building:"gcu"};(function(){var u=new URL(location.href);if(!u.searchParams.has("mp")){u.searchParams.set("mp","1");}if(!u.searchParams.has("b")){u.searchParams.set("b","gcu");}if(!u.searchParams.has("tourProvider")){u.searchParams.set("tourProvider","navme");}history.replaceState(null,"",u.toString());})();</script>';
           body = Buffer.from(body.toString()
             .replace('<base href="/">', '<base href="/wayfinding/">')
             .replace('<head>', '<head>' + bootstrap));
@@ -223,13 +223,14 @@ function spaWayfindingDevFallbackPlugin() {
         res.end(body);
       });
       // The copied viewer contains a few same-origin public API requests. Proxy
-      // those to the local Wayfinding API so viewer-data, categories and route
-      // metadata come from the same dev project as the Matterport manifest.
+      // those to the configured Wayfinding API (defaulting to the hosted public
+      // API when no local platform server is running).
+      const wayfindingApiOrigin = (process.env.WF_PUBLIC_API_ORIGIN || 'https://wayfinding.navme.space').replace(/\/$/, '');
       server.middlewares.use(async (req, res, next) => {
         const pathOnly = (req.url || '').split('?')[0];
         if (!pathOnly.startsWith('/api/v1/public/')) return next();
         try {
-          const upstream = await fetch(`http://127.0.0.1:8781${req.url}`, { method: req.method, headers: { accept: req.headers.accept || '*/*' } });
+          const upstream = await fetch(`${wayfindingApiOrigin}${req.url}`, { method: req.method, headers: { accept: req.headers.accept || '*/*' } });
           res.statusCode = upstream.status;
           const type = upstream.headers.get('content-type'); if (type) res.setHeader('Content-Type', type);
           res.end(Buffer.from(await upstream.arrayBuffer()));

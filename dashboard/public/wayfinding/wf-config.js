@@ -6,13 +6,14 @@
 window.WF_CONFIG = window.WF_CONFIG || {
   apiBase: "https://wayfinding.navme.space/api/v1/public/",
   venue: "all",
-  building: "uncc-main-campus"
+  building: "gcu"
 };
 // The dashboard static site serves the embedded viewer; its API is hosted separately.
-if (!new URLSearchParams(location.search).has("mp")) {
+if (!new URLSearchParams(location.search).has("mp") || !new URLSearchParams(location.search).has("b") || !new URLSearchParams(location.search).has("tourProvider")) {
   const url = new URL(location.href);
-  url.searchParams.set("mp", "1");
-  if (!url.searchParams.has("b")) url.searchParams.set("b", "uncc-main-campus");
+  if (!url.searchParams.has("mp")) url.searchParams.set("mp", "1");
+  if (!url.searchParams.has("b")) url.searchParams.set("b", "gcu");
+  if (!url.searchParams.has("tourProvider")) url.searchParams.set("tourProvider", "navme");
   history.replaceState(null, "", url);
 }
 
