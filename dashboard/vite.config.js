@@ -341,6 +341,10 @@ export default defineConfig({
     strictPort: true,
     https: false,
     proxy: {
+      '/api/gcu-localize': {
+        target: 'http://127.0.0.1:8792',
+        rewrite: () => '/localize',
+      },
       '/2d': {
         target: 'http://127.0.0.1:5175',
         changeOrigin: true,
