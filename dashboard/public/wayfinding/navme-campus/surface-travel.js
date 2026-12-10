@@ -3,7 +3,7 @@ import {planMotion,distanceAt} from './travel-motion.js';
 
 // Render the captured surfaces at their original world positions during travel.
 export async function createSurfaceTravel({host,assetUrl,S,mobile,onPose,preferPanoramaTiles=false}){
-  const modelBase='/campus-model/model.local/';
+  const modelBase='/campus-model/gcu-model/';
   const campus=await fetch(modelBase+'model.json').then(async response=>{
     if(!response.ok||!response.headers.get('content-type')?.includes('json'))return null;
     return response.json();

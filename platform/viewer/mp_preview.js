@@ -4399,7 +4399,7 @@ function wfDbg(level, source, message, meta) {
     // incremental startup still keeps the initial Dollhouse available via dh=1.
     const nativeStartup = isCoarseClient();
     const url = navmeTourUrl ? (() => {
-      const embed = new URL(new URL(navmeTourUrl).pathname === "/maps/uncc-main-campus/"
+      const embed = new URL(["/maps/uncc-main-campus/", "/maps/gcu-omr/"].includes(new URL(navmeTourUrl).pathname)
         ? "navme-campus/index.html" : navmeTourUrl, new URL("./wayfinding/", location.origin));
       embed.searchParams.set("ui", "0");
       embed.searchParams.set("novoice", "1");

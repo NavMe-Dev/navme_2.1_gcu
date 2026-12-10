@@ -465,11 +465,18 @@ function wfDbg(level, source, message, meta) {
     return trimmed;
   }
 
+  const NAVME_MAP_SLUGS = { gcu: "gcu-omr" };
+  function navmeMapSlug(buildingSlug) {
+    const slug = String(buildingSlug || "").trim();
+    return NAVME_MAP_SLUGS[slug] || slug;
+  }
+
   function navmeTourUrlForBuilding(value, buildingSlug) {
     try {
       const url = new URL(String(value || ""));
       const match = url.pathname.match(/^\/maps\/([a-z0-9]+(?:-[a-z0-9]+)*)\/?$/i);
-      if (url.origin !== "https://navme-maps.onrender.com" || !match || match[1] !== buildingSlug) return "";
+      const expected = navmeMapSlug(buildingSlug);
+      if (url.origin !== "https://navme-maps.onrender.com" || !match || (match[1] !== buildingSlug && match[1] !== expected)) return "";
       return url.origin + "/maps/" + match[1] + "/";
     } catch (_) { return ""; }
   }
@@ -626,7 +633,7 @@ function wfDbg(level, source, message, meta) {
     // connection, leaving the page-level splash waiting forever even though
     // the published map URL is deterministic.
     const explicitNavmeUrl = requestedProvider === "navme" && buildingSlug
-      ? "https://navme-maps.onrender.com/maps/" + encodeURIComponent(buildingSlug) + "/"
+      ? "https://navme-maps.onrender.com/maps/" + encodeURIComponent(navmeMapSlug(buildingSlug)) + "/"
       : "";
     const linkedTourUrl = forceMatterport || (requestedProvider === "matterport" && !isIOSClient())
       ? ""
@@ -4399,7 +4406,7 @@ function wfDbg(level, source, message, meta) {
     // incremental startup still keeps the initial Dollhouse available via dh=1.
     const nativeStartup = isCoarseClient();
     const url = navmeTourUrl ? (() => {
-      const embed = new URL(new URL(navmeTourUrl).pathname === "/maps/uncc-main-campus/"
+      const embed = new URL(["/maps/uncc-main-campus/", "/maps/gcu-omr/"].includes(new URL(navmeTourUrl).pathname)
         ? "navme-campus/index.html" : navmeTourUrl, new URL("./wayfinding/", location.origin));
       embed.searchParams.set("ui", "0");
       embed.searchParams.set("novoice", "1");

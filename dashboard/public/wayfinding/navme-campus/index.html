@@ -1,5 +1,5 @@
 <!doctype html>
-<html><head><meta charset="utf-8"><title>UNCC Main Campus – Offline Tour</title><link rel="icon" href="data:,">
+<html><head><meta charset="utf-8"><title>GCU OMR – Offline Tour</title><link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -12,7 +12,7 @@
 <div id="inside" class="layer"><div id="pano"></div><canvas id="ov"></canvas><div id="tags"></div></div>
 <div id="dh" class="layer off"><div id="dhlabels"></div><div style="display:none !important" id="loading" role="status" aria-live="polite"><div class="navme-loading-orbit" aria-hidden="true"><i></i><i></i><i></i></div><strong>Preparing the campus map</strong><small>NavMe is loading buildings and accessible paths in the background</small></div></div>
 <div id="fp" class="layer off"><div id="fpctl"><label>Floor <select id="fp-floor" aria-label="Floor plan level"></select></label><label><input type="checkbox" id="fpscan" checked> scan points</label><label><input type="checkbox" id="fplabels" checked> labels</label></div></div>
-<div id="hud"><b>UNCC Main Campus</b> · <span class="room" id="hroom">–</span><span id="hposwrap"> · <span id="hpos"></span></span></div>
+<div id="hud"><b>GCU OMR</b> · <span class="room" id="hroom">–</span><span id="hposwrap"> · <span id="hpos"></span></span></div>
 <div id="measinfo"></div>
 <div id="tagpop"><span class="x">×</span><h4></h4><div class="d"></div><div class="m"></div></div>
 <div id="caption"></div>
@@ -23,7 +23,7 @@
 <button type="button" data-m="mode.floorplan" aria-label="Floor plan" title="Floor plan"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" d="M4 4h10v7h6v9H4zM14 4v7M4 15h16M9 11v9"/></svg></button>
 <button type="button" id="btour" aria-label="Tours" title="Play highlight reel" aria-pressed="false"><svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5.2v13.6l11.2-6.8z"/></svg><svg class="i-stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11" rx="1.4" fill="currentColor"/></svg></button>
 </div>
-<script src="https://navme-maps.onrender.com/maps/uncc-main-campus/config.js"></script>
+<script>window.NAVME_TOUR_CONFIG={assetBase:new URL("gcu-assets/",location.href).href,panoramaBase:"https://kzpvhzyefdtrtidrbuxb.supabase.co/storage/v1/object/public/navme-maps-assets/gcu-omr/v2/",allowedAssetHosts:["kzpvhzyefdtrtidrbuxb.supabase.co"]};</script>
 <script src="https://navme-maps.onrender.com/maps/uncc-main-campus/pannellum.navme.js"></script>
 <script src="https://navme-maps.onrender.com/maps/uncc-main-campus/voice.js"></script>
 <script src="./player.js?v=campus-overview1"></script>

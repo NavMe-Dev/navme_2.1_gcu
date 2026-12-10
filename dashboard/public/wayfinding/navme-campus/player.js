@@ -967,7 +967,7 @@ function renderCardPhoto(request){
   });
 }
 const API={
-  Model:{getData:()=>({sid:'kQBN52JqFE9',panoramaSourceModelId:CFG.panoramaSourceModelId||'kQBN52JqFE9',name:'UNCC Main Campus',
+  Model:{getData:()=>({sid:'jdjvM17BPEh',panoramaSourceModelId:CFG.panoramaSourceModelId||'jdjvM17BPEh',name:'GCU OMR',
       sweeps:S.map(s=>sweepInfo(s.id)),rooms:ROOMS.map(roomInfo),floors:OB['floor.data'].get(),bounds:M.bounds,
       plan:{alignment:{m_per_pt:PLAN.m_per_pt,rot_deg:PLAN.rot_deg,median_residual_m:PLAN.median_resid_m},source:PLAN.source},units:'metres, z-up'})},
   Sweep:{moveTo:(id,o)=>goTo(id,o||{}),current:()=>OB['sweep.current'].get(),getData:()=>S.map(s=>sweepInfo(s.id)),

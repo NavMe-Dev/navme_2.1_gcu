@@ -1,7 +1,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import {campusGeometry,frameCampusOverview} from './campus-geometry.js';
 
-const base='/campus-model/overview/';
+const base='/campus-model/gcu-overview/';
 
 export async function loadCampusOverview(scene,scans,filters,stats){
   const response=await fetch(base+'manifest.json');
