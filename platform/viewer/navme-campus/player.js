@@ -141,9 +141,9 @@ function drawOverlay(){
   // Small rings at the actual neighbouring scan positions.
   scanHits=[];
   const editing=pickingScan();
-  const candidates=editing ? editableScans() : NB[cur]||[];
-  for(const id of candidates){const s=S[id];if(!s||id===cur||(!editing&&Math.abs(s.floor-S[cur].floor)>.7))continue;
-    const P=[s.x,s.y,scanRingHeight(s)],q=project(P,B);if(!q||q[0]<0||q[0]>W||q[1]<0||q[1]>H||!seen(P))continue;
+  const candidates=editing ? editableScans() : nearbyFloorScans();
+  for(const id of candidates){const s=S[id];if(!s||id===cur||(!editing&&Math.abs(s.z-S[cur].z)>=1.5))continue;
+    const P=[s.x,s.y,scanRingHeight(s)],q=project(P,B);if(!q||q[0]<0||q[0]>W||q[1]<0||q[1]>H||(Dl&&!seen(P)))continue;
     if(editing){
       const radius=Math.min(.18,Math.max(.09,8*q[2]/B.f));
       ring(P,[0,0,1],radius,B,{stroke:'rgba(0,0,0,.55)',w:4});
@@ -544,6 +544,17 @@ function sweepInCone(dir,maxAng){
     if(score<bs){bs=score;best=s.id;}
   }
   return best;}
+let ringSweep=-1,ringIds=[];
+function nearbyFloorScans(){
+  if(ringSweep!==cur){
+    const current=S[cur];
+    ringIds=S.filter(s=>s.id!==cur&&Math.abs(s.z-current.z)<1.5)
+      .map(s=>({id:s.id,d:Math.hypot(s.x-current.x,s.y-current.y,s.z-current.z)}))
+      .filter(s=>s.d>.4&&s.d<10).sort((a,b)=>a.d-b.d).slice(0,8).map(s=>s.id);
+    ringSweep=cur;
+  }
+  return ringIds;
+}
 function scanRingHeight(scan){
   const depth=depthLo.get(scan.id);
   const below=depth && sampleDepth(depth,[0,0,-1]);
@@ -551,7 +562,7 @@ function scanRingHeight(scan){
   if(Number.isFinite(scan.floor) && scan.floor<scan.z-0.3)return scan.floor+0.04;
   const currentDepth=depthLo.get(cur);
   const eyeHeight=currentDepth && sampleDepth(currentDepth,[0,0,-1]);
-  return scan.z-(eyeHeight>0.3 && eyeHeight<3?eyeHeight:1.6)+0.04;
+  return scan.z-(eyeHeight>0.3 && eyeHeight<3?eyeHeight:1.3)+0.04;
 }
 function pickingScan(){return window.frameElement?.classList.contains('scanpoint-picker');}
 let candidateSweep=-1,candidateDepth=null,candidateIds=[],candidateExclusions='',candidateScope='';
@@ -680,8 +691,13 @@ function handlePanoTap(sx,sy){
     if(selected!=null)navOnce(selected,{transition:'fly',scanPick:true});
     return;
   }
-  const selected=scanAtClick(sx,sy);
-  if(selected!=null && selected!==cur)navOnce(selected,{transition:pickingScan()?'fly':'instant',scanPick:true});
+  drawOverlay();
+  const ringHit=scanHits.find(hit=>Math.hypot(hit.x-sx,hit.y-sy)<=18);
+  const selected=ringHit?.id ?? scanAtClick(sx,sy);
+  if(selected!=null && selected!==cur){
+    const a=S[cur],b=S[selected],near=Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)<=10;
+    navOnce(selected,{transition:near?'fly':'instant',scanPick:true});
+  }
 }
 function nearestSweepWorld(view,cx,cy,radius){
   if(!view||!view.svg||!view.g)return null;
@@ -857,7 +873,8 @@ function setLabelsVisible(v){labelsVisible=!!v;if(fpv)fpv.lg.style.display=v?'':
 
 /* ---------- dollhouse (three.js module, lazy) ---------- */
 let dh=null,dhLoading=null,dhEntering=false;
-let overviewMarkers=null;
+// No POI markers until the visitor selects a category.
+let overviewMarkers=[];
 window.navmeOverviewMode=()=>mode===MODES.DOLLHOUSE && !!dh;
 window.navmeOverviewViewport=rect=>{
   if(mode===MODES.DOLLHOUSE)dh?.fitViewport?.(rect);

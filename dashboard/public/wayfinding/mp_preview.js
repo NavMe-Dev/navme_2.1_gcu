@@ -1107,17 +1107,29 @@ function wfDbg(level, source, message, meta) {
   }
 
   function rtFramedSweep(rtSweeps, anchor, look) {
-    const nearest = rtNearestSweep(rtSweeps, anchor);
+    // POI markers can sit slightly above or below the landing's camera height.
+    // Prefer that local level before the general ground-to-camera height range,
+    // which otherwise rejects a nearby landing and selects a higher stair scan.
+    const localLevel = rtSweeps.filter(sw => Math.abs(sw.position.y-anchor.y) <= 0.8
+      && Math.hypot(sw.position.x-anchor.x, sw.position.z-anchor.z) <= 3);
+    const nearest = localLevel.length
+      ? localLevel.reduce((best, sw) => !best ||
+          Math.hypot(sw.position.x-anchor.x, sw.position.z-anchor.z) <
+          Math.hypot(best.position.x-anchor.x, best.position.z-anchor.z) ? sw : best, null)
+      : rtNearestSweep(rtSweeps, anchor);
     if (!nearest || !look) return nearest;
     const distance = p => Math.hypot(p.position.x-look.x, p.position.z-look.z);
-    if (distance(nearest) >= 2.4) return nearest;
-    const linked = new Set(nearest.neighbours || []);
+    // Keep an already usable close view. Only step back when almost on the POI.
+    if (distance(nearest) >= 1.2) return nearest;
+    const linked = new Set((nearest.neighbours || []).map(String));
     let best = nearest, bestScore = Infinity;
     for (const sw of rtSweeps) {
-      if (!linked.has(sw.sid) || Math.abs(sw.position.y-anchor.y) > 0.8) continue;
+      if (!linked.has(String(sw.sid)) || Math.abs(sw.position.y-nearest.position.y) > 0.8) continue;
       const d = distance(sw);
-      if (d < 2.4 || d > 5.5) continue;
-      const score = Math.abs(d-3.5) + Math.hypot(sw.position.x-nearest.position.x, sw.position.z-nearest.position.z)*0.05;
+      const step = Math.hypot(sw.position.x-nearest.position.x, sw.position.z-nearest.position.z);
+      // A small local stand-back, never a distant scan across the room.
+      if (d < 1.2 || d > 3 || step > 2.5) continue;
+      const score = Math.abs(d-1.8) + step*0.2;
       if (score < bestScore) { best = sw; bestScore = score; }
     }
     return best;
@@ -4737,10 +4749,19 @@ function wfDbg(level, source, message, meta) {
       void warmMatterport(sourceId);
     }
     const tr = sdk.Sweep && sdk.Sweep.Transition;
-    // Direct POI selection does not need to load a corridor of travel geometry.
-    // Route previews still use their full photographic mesh transition.
-    const opts = { transition: navmeTourUrl ? "transition.fade" : ((tr && tr.FLY) || "transition.fly"), transitionTime: navmeTourUrl ? 350 : 1200 };
-    if(view.instant){opts.transition="transition.instant";opts.transitionTime=0;}
+    // Nearby POIs use the same photographic mesh flight as route preview.
+    // Long selections and route endpoint picks jump without a campus traversal.
+    const opts = { transition:(tr && tr.FLY)||"transition.fly", transitionTime:1200 };
+    let jump=!!view.instant;
+    if(navmeTourUrl&&!jump){
+      const pose=await sdk.Camera.getPose().catch(()=>null);
+      if(!current())return false;
+      if(pose?.position && !String(pose.mode||'').includes('dollhouse')){
+        const a=pose.position,b=sw.position;
+        jump=Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)>10;
+      }
+    }
+    if(jump){opts.transition="transition.instant";opts.transitionTime=0;}
     const separateTarget = face && ["x", "y", "z"].some(axis => +face[axis] !== +target[axis]);
     const savedRotation = navmeTourUrl && view.rotation;
     const rotation = savedRotation && Number.isFinite(savedRotation.pitch) && Number.isFinite(savedRotation.yaw)
@@ -4756,7 +4777,7 @@ function wfDbg(level, source, message, meta) {
       return false;
     }
     if (!current()) return false;
-    if (navmeTourUrl && rotation && !view.instant && sdk.Camera?.setRotation) {
+    if (navmeTourUrl && rotation && !jump && sdk.Camera?.setRotation) {
       try { await sdk.Camera.setRotation(rotation, {speed:650}); }
       catch (e) { console.warn("[MpBackground] POI arrival turn failed", e); }
       if (!current()) return false;
@@ -4888,18 +4909,22 @@ function wfDbg(level, source, message, meta) {
   }
   let cardPhotoQueue=Promise.resolve();
   const pendingCardPhotos=new Map();
-  function preparePoiCameraImage(poi){
+  function preparePoiCameraImage(poi, options = {}){
     if(!navmeTourUrl||!mpSdk||!poi)return Promise.resolve(null);
     const key=modelId+':'+String(poi.id),sdk=mpSdk,model=modelId;
     if(poiCameraImages.has(key))return Promise.resolve(poiCameraImages.get(key));
     if(pendingCardPhotos.has(key))return pendingCardPhotos.get(key);
+    const relevant=()=>sdk===mpSdk&&model===modelId&&!playing&&!previewPreparing&&(!options.isRelevant||options.isRelevant());
     const task=cardPhotoQueue.then(async()=>{
-      if(sdk!==mpSdk||model!==modelId||playing||previewPreparing)return null;
+      if(!relevant())return null;
+      // Give interaction and animation frames priority over background card photos.
+      await new Promise(resolve=>window.requestIdleCallback ? requestIdleCallback(resolve,{timeout:400}) : setTimeout(resolve,32));
+      if(!relevant())return null;
       let saved=capturedViewpoint(poi.camera_viewpoint);
       const cfg=window.WF?.cfg||{},slug=window.WF?.building?.slug||cfg.slug;
       if(slug){try{
         const base=(cfg.apiBase||window.WF_CONFIG?.apiBase||'/api/v1/public/').replace(/\/?$/,'/');
-        const response=await fetch(base+'buildings/'+encodeURIComponent(slug)+'/camera-viewpoints/'+encodeURIComponent(poi.id));
+        const response=await fetch(base+'buildings/'+encodeURIComponent(slug)+'/camera-viewpoints/'+encodeURIComponent(poi.id),{signal:AbortSignal.timeout(1500)});
         if(response.ok){const data=await response.json();if(data.status==='saved'&&data.model_id===model&&String(data.location_id)===String(poi.id))saved=capturedViewpoint(data.viewpoint);}
       }catch(_){}}
       if(saved?.model_id!==model)saved=null;
@@ -4908,7 +4933,7 @@ function wfDbg(level, source, message, meta) {
       const sweeps=await rtReadSweeps(sdk);
       const preferred=saved?.camera_position;
       const scan=preferred?rtNearestSweep(sweeps,{x:preferred.x,y:target.y,z:preferred.z}):rtFramedSweep(sweeps,target,face);
-      if(!scan||sdk!==mpSdk||playing||previewPreparing)return null;
+      if(!scan||!relevant())return null;
       const rotation=saved?{x:saved.camera_rotation.pitch,y:saved.camera_rotation.yaw}:facingRotationNavme(scan.position,face);
       if(!rotation)return null;
       const pose=await sdk.Camera.getPose({thumbnail:{scan:Number(scan.sid),yaw:-90-rotation.y,pitch:rotation.x}});

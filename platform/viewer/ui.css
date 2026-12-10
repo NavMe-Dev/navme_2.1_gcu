@@ -1117,3 +1117,109 @@ body:not(.large) .dirbox .dfield input{
 @media(pointer:coarse){
  body:not(.large) .dirbox .dfield input{height:41.142857px;min-height:41.142857px}
 }
+
+/* Compact mobile route summary: keep the map visible; expand for instructions. */
+@media(max-width:767px){
+ body:not(.large) .dirbox{padding:4px 6px}
+ body:not(.large) .dirbox .dirfields{gap:3px}
+ body:not(.large) .dirbox .dfield{height:32px;min-height:32px}
+ body:not(.large) .dirbox .dfield input{height:36.571429px;min-height:36.571429px;font-size:16px!important}
+ body:not(.large) .dirbox .dir-side-btns .ib{width:32px;height:32px;min-height:32px}
+ body:not(.large) .dirbox .from-field::after{top:25px;height:12px}
+ body:not(.large) .dirbox #btnDirBack{margin-top:17px}
+ body:not(.large) .ui .dir-add-destination{min-height:26px;margin:1px 32px 0 28px;gap:6px;font-size:12px}
+ body:not(.large) .dir-add-destination .ms{font-size:18px}
+ body:not(.large).dir .chips{gap:5px;padding:4px 2px}
+ body:not(.large).dir .chip{height:28px;padding:0 8px!important;font-size:11px}
+ body:not(.large) .sheet.route-summary .handle{padding:5px 0 3px}
+ body:not(.large) .sheet.route-summary .sheetbody{padding:0 10px max(6px,env(safe-area-inset-bottom,0px));display:grid;grid-template-columns:auto minmax(0,1fr);align-content:start;column-gap:8px}
+ body:not(.large) .route-summary .route-mode-tabs{grid-column:1;margin:0!important;padding:0;border:0;gap:3px}
+ body:not(.large) .ui .route-summary .route-profile{min-width:48px;min-height:34px;padding:0 3px;gap:0}
+ body:not(.large) .route-summary .route-profile>.ms{width:30px;height:20px;font-size:18px}
+ body:not(.large) .route-summary .route-mode-time{font-size:10px}
+ body:not(.large) .route-summary .route-head{grid-column:2;align-items:center;justify-content:flex-end;padding-right:26px;min-width:0}
+ body:not(.large) .route-summary .route-head .big{font-size:19px}
+ body:not(.large) .route-summary[data-state="peek"] .route-head .badge{display:none}
+ body:not(.large) .route-summary .route-head .muted{font-size:10px}
+ body:not(.large) .route-summary .sheetbody>.muted{grid-column:1/-1;font-size:11px;line-height:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ body:not(.large) .route-summary .sheet-close{top:9px;right:4px;width:30px;height:30px}
+ body:not(.large) .route-summary .sheet-close .ms{font-size:20px}
+ body:not(.large) .route-summary .route-actions-primary{grid-column:1/-1;display:grid;gap:4px;padding:3px 0 2px;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 32px}
+ body:not(.large) .route-summary .route-actions-primary .pill-sm{height:30px;min-height:30px;font-size:12px;gap:4px;padding:0 6px!important}
+ body:not(.large) .route-summary .route-actions-primary .route-action-wide{height:26px;min-height:26px}
+ body:not(.large) .route-summary .route-actions-primary .route-share{width:30px;height:30px}
+ body:not(.large) .route-summary .route-actions-secondary,body:not(.large) .route-summary .steps{grid-column:1/-1}
+ body:not(.large) .route-summary .route-actions-secondary{padding:0;gap:4px}
+ body:not(.large) .route-summary[data-state="peek"] .steps{margin-top:12px}
+}
+
+/* Category views use real, lazy-loaded campus photography. */
+.overview-categories{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-content:start;grid-auto-rows:max-content}
+#overviewDirectory .overview-category-card{display:flex;flex-direction:column;align-items:stretch;gap:0;padding:0;min-width:0;min-height:114px;height:auto;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--bg)}
+.overview-card-photo{position:relative;display:grid;place-items:center;width:100%;height:auto;aspect-ratio:4 / 3;flex:none!important;overflow:hidden;background:var(--bg2);color:var(--txt2)}
+.overview-card-photo>.ms{font-size:26px;flex:none}
+.overview-card-photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.overview-card-photo img[hidden]{display:none}
+.overview-card-copy{display:flex;align-items:center;gap:5px;padding:7px;min-height:36px;box-sizing:border-box;flex:none!important}
+.overview-card-copy>span{font-size:11px;font-weight:600;line-height:1.3;min-width:0}
+.overview-card-copy small{font-size:10px;flex:none}
+.overview-card-copy i{width:7px;height:7px;flex:none}
+
+/* POI detail photos: one taller main view and a separate swipeable gallery. */
+body .sheetbody [data-poi-camera-photo] .poi-main-photo{display:block;width:100%;height:auto;max-height:none;aspect-ratio:4 / 3;object-fit:cover;border-radius:10px;margin:8px 0}
+.poi-photo-cards{display:flex;gap:8px;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;overscroll-behavior-x:contain;touch-action:pan-x pan-y;padding:0 0 6px;margin-bottom:6px;scrollbar-width:thin}
+.poi-photo-card{flex:0 0 42%;min-width:110px;max-width:170px;margin:0;border-radius:9px;overflow:hidden;background:var(--bg2);scroll-snap-align:start;border:1px solid var(--line)}
+.poi-photo-card img{display:block;width:100%;height:auto;aspect-ratio:4 / 3;object-fit:cover}
+.poi-photo-cards:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+
+/* Explore drawer and its controls share the same measured top edge. */
+.overview-handle{display:none}
+@media(max-width:767px){
+ #overviewDirectory{max-height:82dvh}
+ #overviewDirectory .overview-handle{display:flex;justify-content:center;align-items:center;flex:none;width:100%;height:22px;min-height:22px;padding:0;border:0;background:transparent;touch-action:none;cursor:ns-resize}
+ .overview-handle>span{display:block;width:36px;height:4px;border-radius:3px;background:var(--line)}
+ #overviewDirectory .overview-content{flex:1;min-height:0}
+ body.overview-directory-visible .ctrls.cbot{bottom:var(--overview-controls-bottom,calc(36dvh + 16px));gap:6px;transition:none}
+ body.overview-dragging{user-select:none;-webkit-user-select:none}
+}
+
+/* One compact route-action row, with AR beside Walkthrough. */
+body:not(.large) .route-summary .actions.route-actions-primary{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr) minmax(0,1fr) 32px;align-items:center;gap:4px;min-height:44px;box-sizing:border-box;overflow:visible;margin:2px 0;padding:4px 0}
+body:not(.large) .route-summary .route-actions-primary .pill-sm{width:100%;height:36px;min-height:36px;font-size:11px;gap:3px;padding:0 4px!important;grid-column:auto;box-sizing:border-box;justify-content:center}
+body:not(.large) .route-summary .route-actions-primary .pill-sm .ms{font-size:15px}
+body:not(.large) .route-summary .route-actions-primary .walkthrough-footsteps{width:15px;height:15px}
+body:not(.large) .route-summary .route-actions-primary .route-share{width:32px;height:36px;min-height:36px;margin:0;box-sizing:border-box}
+
+@media(max-width:767px){
+ #overviewDirectory .overview-places{max-height:none;flex:1;align-content:start;grid-auto-rows:max-content}
+ #overviewDirectory .overview-categories{flex:1}
+ #overviewDirectory{transition:height .28s cubic-bezier(.2,.8,.2,1)}
+ body.overview-dragging #overviewDirectory{transition:none}
+}
+@media(prefers-reduced-motion:reduce){#overviewDirectory{transition:none}}
+
+@media(max-width:767px){
+ body:not(.large) .sheet.route-summary .sheetbody{grid-auto-rows:max-content;min-height:0}
+}
+
+/* Give route entry and summary room to breathe on phones. */
+@media(max-width:767px){
+ body:not(.large) .dirbox{padding:8px}
+ body:not(.large) .dirbox .dirfields{gap:6px}
+ body:not(.large) .dirbox .dfield{height:38px;min-height:38px}
+ body:not(.large) .dirbox .dfield input{height:43.428571px;min-height:43.428571px;font-size:16px!important}
+ body:not(.large) .dirbox .dir-side-btns{gap:6px}
+ body:not(.large) .dirbox .dir-side-btns .ib{width:38px;height:38px;min-height:38px}
+ body:not(.large) .dirbox .from-field::after{top:29px;height:19px}
+ body:not(.large) .dirbox #btnDirBack{margin-top:23px}
+ body:not(.large) .ui .dir-add-destination{min-height:32px;margin-top:4px;font-size:13px}
+ body:not(.large).dir .chips{padding:6px 2px;gap:6px}
+ body:not(.large).dir .chip{height:30px;padding:0 10px!important}
+ body:not(.large) .sheet.route-summary .sheetbody{padding:5px 10px max(10px,env(safe-area-inset-bottom,0px));row-gap:4px}
+ body:not(.large) .ui .route-summary .route-profile{min-height:40px;gap:3px}
+ body:not(.large) .route-summary .actions.route-actions-primary{margin:4px 0;min-height:46px}
+ body:not(.large) .sheet.route-summary .handle{padding:7px 0 5px}
+}
+
+/* Navigation and arrival banners use equal safe-area margins. */
+.route-guidance{left:max(10px,env(safe-area-inset-left,0px));right:max(10px,env(safe-area-inset-right,0px));width:auto;max-width:none}

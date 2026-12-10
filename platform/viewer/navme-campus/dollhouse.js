@@ -177,12 +177,12 @@ export async function createDollhouse(host,{assetUrl,M,S,ROOMS,PLAN,onSweep,onTa
     const half=Math.max((maxX-minX)/asp,(maxY-minY)*1.25,(maxZ-minZ)*1.4,20)*0.5;
     const dist=half/Math.tan(cam.fov*Math.PI/360)*1.2;
     ctl.target.set(cx,cy,midZ);cam.position.set(cx,cy-Math.sin(tilt)*dist,midZ+Math.cos(tilt)*dist);ctl.update();}
-  let homeMotion=null;
-  function home(animate=false){
+  let homeMotion=null,viewportMotion=null;
+  function home(animate=false,duration=700){
     const start=cam.position.clone(),target=ctl.target.clone(),q=cam.quaternion.clone();
     homeMotion=null;snapHome();
     if(!animate||!visible||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
-    homeMotion={start,target,q,end:cam.position.clone(),endTarget:ctl.target.clone(),endQ:cam.quaternion.clone(),at:performance.now()};
+    homeMotion={start,target,q,end:cam.position.clone(),endTarget:ctl.target.clone(),endQ:cam.quaternion.clone(),duration,at:performance.now()};
     cam.position.copy(start);ctl.target.copy(target);cam.quaternion.copy(q);
   }
   ctl.addEventListener('start',()=>{homeMotion=null;});
@@ -276,7 +276,11 @@ export async function createDollhouse(host,{assetUrl,M,S,ROOMS,PLAN,onSweep,onTa
   renderer.domElement.addEventListener('touchend',endTap,{passive:true});
   renderer.domElement.addEventListener('touchcancel',()=>{down=null;},{passive:true});
   renderer.domElement.addEventListener('gesturestart',()=>{down=null;});
-  function resize(){const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;renderer.setSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix();
+  let renderWidth=0,renderHeight=0,renderDpr=0;
+  function resize(){const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;
+    const dpr=renderer.getPixelRatio();
+    if(w!==renderWidth||h!==renderHeight||dpr!==renderDpr){renderer.setSize(w,h);renderWidth=w;renderHeight=h;renderDpr=dpr;}
+    cam.aspect=w/h;cam.updateProjectionMatrix();
     uni.uScale.value=h*renderer.getPixelRatio()/(2*Math.tan(cam.fov*Math.PI/360));lastKey='';}
   let ctxLost=false;
   renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();ctxLost=true;visible=false;const el=host.querySelector('#loading');if(el){el.style.display='flex';el.textContent='Restoring dollhouse…';}});
@@ -293,7 +297,13 @@ export async function createDollhouse(host,{assetUrl,M,S,ROOMS,PLAN,onSweep,onTa
       placed.push(R);el.style.display='block';el.style.left=x+'px';el.style.top=y+'px';}}
   let frameId=0;
   function frame(){if(!visible)return;frameId=requestAnimationFrame(frame);if(!flying){
-      if(homeMotion){const a=homeMotion,t=Math.min(1,(performance.now()-a.at)/700),u=t*t*(3-2*t);
+      if(viewportMotion){
+        const a=viewportMotion,t=Math.min(1,(performance.now()-a.at)/a.duration),u=t*t*(3-2*t);
+        const rect={};for(const k of ['left','top','width','height'])rect[k]=a.start[k]+(a.end[k]-a.start[k])*u;
+        applyViewport(rect);
+        if(t===1)viewportMotion=null;
+      }
+      if(homeMotion){const a=homeMotion,t=Math.min(1,(performance.now()-a.at)/(a.duration||700)),u=t*t*(3-2*t);
         cam.position.lerpVectors(a.start,a.end,u);ctl.target.lerpVectors(a.target,a.endTarget,u);cam.quaternion.slerpQuaternions(a.q,a.endQ,u);
         if(t===1){homeMotion=null;ctl.update();}
       }else ctl.update();
@@ -308,7 +318,7 @@ export async function createDollhouse(host,{assetUrl,M,S,ROOMS,PLAN,onSweep,onTa
   }
   async function flyToSweep(id,opts={}){
     id=+id;if(!(id>=0&&id<S.length))throw new Error('unknown sweep '+id);
-    homeMotion=null;finishEntry();
+    homeMotion=null;viewportMotion=null;finishEntry();
     const scan=S[id],eye=new THREE.Vector3(scan.x,scan.y,scan.z);
     const start=cam.position.clone(),startTarget=ctl.target.clone();
     const startQ=cam.quaternion.clone(),startFov=cam.fov;
@@ -429,18 +439,24 @@ export async function createDollhouse(host,{assetUrl,M,S,ROOMS,PLAN,onSweep,onTa
   function getHitOptions(){return{screenRadius:hitOpts.screenRadius,touchScreenRadius:hitOpts.touchScreenRadius,clickToWalkthrough:!!hitOpts.clickToWalkthrough};}
   let firstShow=true;
   window.__dh={cam,ctl,marks,hits,S,home,stats,pick,pickAt,flyToSweep,viewRotation,setMarkerSize,getMarkerSize,setHitOptions,getHitOptions,renderer};
+  function applyViewport(rect){
+    Object.assign(host.style,{left:rect.left+'px',top:rect.top+'px',right:'auto',bottom:'auto',width:rect.width+'px',height:rect.height+'px'});
+    resize();
+  }
   let viewportBounds='';
   return{
     fitViewport(rect){
       const key=[rect.left,rect.top,rect.width,rect.height].map(Math.round).join(',');
       if(key===viewportBounds || flying)return;
-      viewportBounds=key;
-      Object.assign(host.style,{
-        left:rect.left+'px',top:rect.top+'px',right:'auto',bottom:'auto',
-        width:rect.width+'px',height:rect.height+'px'
-      });
-      resize();
-      home(true);
+      const start={left:host.offsetLeft,top:host.offsetTop,width:host.clientWidth,height:host.clientHeight};
+      const animate=!!viewportBounds && visible && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+      viewportBounds=key;viewportMotion=null;
+      applyViewport(rect);
+      home(animate,320);
+      if(animate){
+        viewportMotion={start,end:{...rect},at:performance.now(),duration:320};
+        applyViewport(start);
+      }
       lastKey='';
     },
     show(){if(visible)return;visible=true;resize();if(firstShow && overview)home();firstShow=false;lastKey='';frame();},

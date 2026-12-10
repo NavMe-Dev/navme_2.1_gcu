@@ -143,8 +143,91 @@ function wfDbg(level, source, message, meta) {
   function initOverviewDirectory() {
     let panel, frameWindow, activeKey = "", lastItems = "";
     let collapsed = false;
+    let previewObserver;
+    let drawerFraction = .36;
+    let drawerDragging = false;
+    function syncDrawerControls() {
+      if (!panel || panel.hidden) return;
+      document.documentElement.style.setProperty('--overview-controls-bottom',
+        Math.max(8, innerHeight - panel.getBoundingClientRect().top + 8) + 'px');
+    }
+    function layoutDrawer() {
+      if (!panel) return;
+      panel.style.height = isDesk() || collapsed ? '' : Math.round(innerHeight * drawerFraction) + 'px';
+      syncDrawerControls();
+    }
+    function bindDrawerHandle() {
+      const handle = panel.querySelector('.overview-handle');
+      let drag = null, moved = false;
+      const snap = fraction => {
+        collapsed = fraction === 0;
+        if (!collapsed) drawerFraction = fraction;
+        render();
+      };
+      handle.onclick = () => { if (!moved) snap(collapsed ? .36 : drawerFraction < .5 ? .62 : drawerFraction < .7 ? .82 : 0); moved = false; };
+      handle.onkeydown = event => {
+        if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+        event.preventDefault();
+        snap(event.key === 'ArrowUp' ? (collapsed ? .36 : drawerFraction < .5 ? .62 : .82) : (drawerFraction > .7 ? .62 : drawerFraction > .5 ? .36 : 0));
+      };
+      handle.onpointerdown = event => {
+        if (isDesk() || event.button !== 0) return;
+        drag = {y:event.clientY,height:panel.getBoundingClientRect().height}; moved = false; drawerDragging = true;
+        handle.setPointerCapture(event.pointerId);
+        document.body.classList.add('overview-dragging');
+      };
+      handle.onpointermove = event => {
+        if (!drag) return;
+        const delta = drag.y-event.clientY;
+        if (Math.abs(delta) > 5) moved = true;
+        if (!moved) return;
+        panel.classList.remove('collapsed');
+        panel.style.height = Math.max(68,Math.min(innerHeight*.82,drag.height+delta))+'px';
+        syncDrawerControls();
+      };
+      const finish = event => {
+        if (!drag) return;
+        const height = panel.getBoundingClientRect().height;
+        drag = null; drawerDragging = false; document.body.classList.remove('overview-dragging');
+        if (handle.hasPointerCapture(event.pointerId)) handle.releasePointerCapture(event.pointerId);
+        if (moved) {
+          const fraction = height/innerHeight;
+          snap([0,.36,.62,.82].reduce((best,value)=>Math.abs(value-fraction)<Math.abs(best-fraction)?value:best,0));
+        } else layoutDrawer();
+      };
+      handle.onpointerup = finish;
+      handle.onpointercancel = finish;
+    }
+    window.addEventListener('resize', layoutDrawer);
+
+    function categoryCard(key, label) {
+      const members = POIS.filter(p => matchesCategory(p, key));
+      const labelled = members.find(p => p.name?.toLowerCase() === label.toLowerCase());
+      const poi = labelled || members.find(p => p.photo_url || p.photo_urls?.length || p.gallery_images?.length) || members[0];
+      const urls = poi ? poiGalleryUrls(poi, (WF.shopsByPoiId || {})[poi.id], 1) : [];
+      const fallback = poi?.photo_url || poi?.photo_urls?.[0] || poi?.gallery_images?.[0];
+      const value = urls[0] || (typeof fallback === 'object' ? fallback?.url || fallback?.image_url : fallback);
+      const image = typeof value === 'string' && /^(https?:\/\/|\/(?!\/)|data:image\/)/i.test(value) ? value : '';
+      return `<button type="button" class="overview-category-card" data-category="${esc(key)}" ${poi ? `data-preview-poi="${esc(poi.id)}"` : ''} aria-pressed="${key === activeKey}">
+        <span class="overview-card-photo"><span class="ms" aria-hidden="true">${esc(CAT[key].icon || 'apartment')}</span>${image ? `<img src="${esc(image)}" alt="${esc(poi.name)}" loading="lazy" decoding="async">` : ''}</span>
+        <span class="overview-card-copy"><i style="background:${rgb(CAT[key].color)}"></i><span>${esc(label)}</span><small>${members.length}</small></span>
+      </button>`;
+    }
+    window.addEventListener('wf-poi-camera-image', event => {
+      if (!panel || !event.detail?.id) return;
+      const image = window.MpPreview?.poiCameraImage?.(event.detail.id)?.url;
+      if (!image) return;
+      panel.querySelectorAll('[data-preview-poi]').forEach(card => {
+        if (card.dataset.previewPoi !== String(event.detail.id)) return;
+        const host = card.querySelector('.overview-card-photo');
+        let img = host.querySelector('img');
+        if (!img) { img = document.createElement('img'); img.alt = byId[event.detail.id]?.name || ''; img.decoding = 'async'; host.append(img); }
+        img.hidden = false; img.src = image;
+      });
+    });
     function places() {
-      return POIS.filter(p => (!activeKey || matchesCategory(p, activeKey)) &&
+      if (!activeKey) return [];
+      return POIS.filter(p => matchesCategory(p, activeKey) &&
         [p.x, p.y, p.z].every(value => value != null && Number.isFinite(Number(value))));
     }
     function openPlace(id) {
@@ -153,9 +236,11 @@ function wfDbg(level, source, message, meta) {
       selectPlace(poi, {fly:true});
     }
     function render() {
+      if (drawerDragging) { lastItems = ""; return; }
       const items = places();
       const colorFor = poi => rgb((activeKey ? CAT[activeKey] : cat(poi)).color);
       panel.innerHTML = `
+        <button type="button" class="overview-handle" aria-label="Resize Explore campus drawer" aria-expanded="${!collapsed}"><span></span></button>
         <header class="overview-header">
           <span class="ms" aria-hidden="true">view_in_ar</span>
           <div><strong>${activeKey ? esc(CHIPS().find(([key]) => key === activeKey)?.[1] || "Places") : "Explore campus"}</strong></div>
@@ -163,12 +248,27 @@ function wfDbg(level, source, message, meta) {
         </header>
         <div class="overview-content">
           ${activeKey ? '<button type="button" class="overview-back"><span class="ms" aria-hidden="true">arrow_back</span>All categories</button>' : ""}
-          <div class="overview-categories" ${activeKey ? "hidden" : ""} aria-label="Category colors">${CHIPS().map(([key,label]) =>
-            `<button type="button" data-category="${esc(key)}" aria-pressed="${key === activeKey}"><i style="background:${rgb(CAT[key].color)}"></i><span>${esc(label)}</span><small>${POIS.filter(p => matchesCategory(p,key)).length}</small></button>`).join("")}</div>
+          <div class="overview-categories" ${activeKey ? "hidden" : ""} aria-label="Category colors">${CHIPS().map(([key,label]) => categoryCard(key,label)).join("")}</div>
           <div class="overview-places" ${!activeKey ? "hidden" : ""} aria-label="Mapped places">${items.map((poi,index) =>
             `<button type="button" data-poi="${esc(poi.id)}" aria-label="Open ${esc(poi.name)}"><b style="background:${colorFor(poi)}">${index+1}</b><span>${esc(poi.name)}</span><span class="ms" aria-hidden="true">chevron_right</span></button>`).join("") || '<p class="muted">No mapped places in this category yet.</p>'}</div>
         </div>`;
       panel.classList.toggle("collapsed", collapsed);
+      layoutDrawer();
+      bindDrawerHandle();
+      previewObserver?.disconnect();
+      panel.querySelectorAll('.overview-card-photo img').forEach(img => { img.onerror = () => { img.hidden = true; }; });
+      previewObserver = new IntersectionObserver(entries => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting || panel.hidden || collapsed) continue;
+          const poi = byId[entry.target.dataset.previewPoi];
+          if (poi) window.MpPreview?.preparePoiCameraImage?.(poi, {isRelevant:() => {
+            if (!entry.target.isConnected || panel.hidden || collapsed) return false;
+            const a=entry.target.getBoundingClientRect(),b=panel.getBoundingClientRect();
+            return a.bottom>b.top && a.top<b.bottom;
+          }});
+        }
+      }, {root:panel.querySelector('.overview-categories'), rootMargin:'40px'});
+      panel.querySelectorAll('[data-preview-poi]').forEach(card => previewObserver.observe(card));
       panel.querySelector(".overview-collapse").onclick = () => { collapsed = !collapsed; render(); };
       const choose = key => { activeKey = key; render(); };
       const back = panel.querySelector(".overview-back");
@@ -180,6 +280,10 @@ function wfDbg(level, source, message, meta) {
         numbered:true, color:colorFor(poi), anchorPosition:{x:+poi.x,y:+poi.y,z:+poi.z}
       })));
     }
+    window.addEventListener("wf-category-style", () => {
+      activeKey = CHIPS().some(([key]) => key === S.filter) ? S.filter : "";
+      if (frameWindow) render();
+    });
     window.addEventListener("navme-overview-poi", event => {
       if (panel && !panel.hidden) openPlace(event.detail);
     });
@@ -213,6 +317,7 @@ function wfDbg(level, source, message, meta) {
         panel.setAttribute("aria-label", "Dollhouse places");
         panel.hidden = true;
         document.body.append(panel);
+        new ResizeObserver(syncDrawerControls).observe(panel);
       }
       panel.hidden = !overview || document.body.classList.contains("scan-editor-open") || S.mode === "nav" || S.mode === "dir";
       document.body.classList.toggle("overview-directory-visible", !panel.hidden);
@@ -221,6 +326,7 @@ function wfDbg(level, source, message, meta) {
       if (frameWindow !== target || key !== lastItems) {
         frameWindow = target; lastItems = key; render();
       }
+      syncDrawerControls();
       fitOverview(frame,target);
     }, 250);
   }
@@ -1127,7 +1233,7 @@ function wfDbg(level, source, message, meta) {
   }
   function poiGalleryUrls(p, shop, limit) {
     const cameraPhoto=window.MpPreview?.poiCameraImage?.(p?.id);
-    if(cameraPhoto?.enabled)return cameraPhoto.url?[cameraPhoto.url]:[];
+
 
     const urls = [], seen = new Set();
     const add = value => {
@@ -1137,6 +1243,7 @@ function wfDbg(level, source, message, meta) {
       if (!/^(https?:\/\/|\/(?!\/)|\.\.?\/)/i.test(value) || seen.has(value)) return;
       seen.add(value); urls.push(value);
     };
+    if (cameraPhoto?.url) { seen.add(cameraPhoto.url); urls.push(cameraPhoto.url); }
     add(p && p.photo_url);
     if (p && Array.isArray(p.photo_urls)) p.photo_urls.forEach(add);
     if (p && Array.isArray(p.gallery_images)) p.gallery_images.forEach(add);
@@ -1289,9 +1396,16 @@ function wfDbg(level, source, message, meta) {
     const photo=window.MpPreview?.poiCameraImage?.(event.detail.id);
     const host=$('sheetBody')?.querySelector('[data-poi-camera-photo]');
     if(!photo?.url||!host||host.dataset.poiCameraPhoto!==event.detail.id)return;
-    const img=document.createElement('img');img.className='photo';img.alt=S.place.name;
-    img.decoding='async';img.src=photo.url;host.replaceChildren(img);
+    const scroll = host.querySelector('.poi-photo-cards')?.scrollLeft || 0;
+    host.innerHTML = poiGalleryHtml(S.place, poiGalleryUrls(S.place, (WF.shopsByPoiId || {})[S.place.id], 8));
+    const strip = host.querySelector('.poi-photo-cards');
+    if (strip) strip.scrollLeft = scroll;
   });
+  function poiGalleryHtml(p, urls) {
+    if (!urls.length) return '';
+    return `<img class="photo poi-main-photo" src="${esc(urls[0])}" alt="${esc(p.name)}" decoding="async">
+      ${urls.length > 1 ? `<div class="poi-photo-cards" role="region" tabindex="0" aria-label="More photos of ${esc(p.name)}">${urls.slice(1).map((url, i) => `<figure class="poi-photo-card"><img src="${esc(url)}" alt="${esc(p.name)} — nearby view ${i+1}" loading="lazy" decoding="async"></figure>`).join('')}</div>` : ''}`;
+  }
   function poiDescription(p, shop) {
     const authored = [p?.description, p?.note, shop?.description].find(value => String(value || "").trim());
     if (authored) return String(authored).trim();
@@ -1322,8 +1436,7 @@ function wfDbg(level, source, message, meta) {
         <button class="pill pill-sm pill-icon" id="pSave" aria-label="Save place" title="Save place"><span class="ms">bookmark_border</span></button>
         <button class="pill pill-sm pill-icon" id="pShare" aria-label="${esc(t("viewer.share"))}" title="${esc(t("viewer.share"))}"><span class="ms">share</span></button>
       </div>
-      <div data-poi-camera-photo="${esc(p.id)}">${galleryUrls.length > 1 ? `<div class="photo-gallery" aria-label="${esc(t("viewer.photoOf", { name: p.name }))}">${galleryUrls.map((u, i) => `<img class="photo gallery-img" src="${esc(u)}" alt="${esc(i === 0 ? t("viewer.photoOf", { name: p.name }) : t("viewer.photoNear", { name: p.name }))}" loading="lazy" decoding="async">`).join("")}</div>`
-        : galleryUrls.length === 1 ? `<img class="photo" src="${esc(galleryUrls[0])}" alt="${esc(t("viewer.photoOf", { name: p.name }))}" loading="lazy" decoding="async">` : ""}</div>
+      <div data-poi-camera-photo="${esc(p.id)}">${poiGalleryHtml(p, galleryUrls)}</div>
       ${description ? `<details class="poi-description" open><summary>About this place</summary><p>${esc(description)}</p></details>` : ""}
       ${shop ? shopSectionHtml(shop) : ""}
       <ul class="facts">
@@ -2106,9 +2219,9 @@ function wfDbg(level, source, message, meta) {
       <div class="actions actions-row1 route-actions-primary">
         ${tm.embed_showcase ? `<button class="pill primary pill-sm" id="dTourMp"><span class="ms">play_circle</span>${esc(t("viewer.tourInterior") || "Preview")}</button>` : ""}
         <button class="pill ${tm.embed_showcase ? "" : "primary"} pill-sm" id="dStart">${isMpMode() ? `<svg class="walkthrough-footsteps" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><g transform="rotate(-18 6 12)"><ellipse cx="6" cy="9" rx="3" ry="5"/><rect x="3.8" y="15" width="4.4" height="4" rx="2"/></g><g transform="rotate(18 17 8)"><ellipse cx="17" cy="5" rx="3" ry="5"/><rect x="14.8" y="11" width="4.4" height="4" rx="2"/></g></svg>` : `<span class="ms fill">navigation</span>`}${esc(isMpMode() ? (t("viewer.startPreview") || "Walkthrough") : t("viewer.start"))}</button>
+        ${isMpMode() ? `<button class="pill pill-sm" id="dViewAr"><span class="ms">view_in_ar</span>${esc(t("viewer.viewInAr") || "View in AR")}</button>` : ""}
         <button class="route-share" id="dShare" aria-label="${esc(t("viewer.share"))}" title="${esc(t("viewer.share"))}"><span class="ms">share</span></button>
         ${isMpMode() ? "" : `<button class="pill pill-sm" id="dPrev3d"><span class="ms">3d_rotation</span>${esc(t("viewer.preview3d"))}</button>`}
-        ${isMpMode() ? `<button class="pill pill-sm route-action-wide" id="dViewAr"><span class="ms">view_in_ar</span>${esc(t("viewer.viewInAr") || "View in AR")}</button>` : ""}
       </div>
       <div class="actions route-actions-secondary">
         ${tm.mesh_tour ? `<button class="pill" id="dMeshTour"><span class="ms">3d_rotation</span>${esc(t("viewer.meshTour") || "Mesh tour")}</button>` : ""}
@@ -2116,7 +2229,7 @@ function wfDbg(level, source, message, meta) {
         <button class="pill" id="dStartAr" hidden><span class="ms">view_in_ar</span>${esc(t("viewer.startAr"))}</button>
         ${isMpMode() ? "" : `<button class="pill" id="dJson" title="Ordered Matterport sweep ids + XYZ"><span class="ms">data_object</span>${esc(t("viewer.export"))}</button>`}
       </div>
-      <ol class="steps" aria-label="${esc(t("viewer.steps"))}">${steps}</ol>`, "half");
+      <ol class="steps" aria-label="${esc(t("viewer.steps"))}">${steps}</ol>`, !isDesk() && !document.body.classList.contains("large") ? "peek" : "half");
     $("dStart").onclick = () => startNav();
     const alternative = S.stepFree ? 'default' : 'step_free';
     const timeLabel = $('sheetBody').querySelector(`[data-profile-time="${alternative}"]`);
@@ -2956,10 +3069,18 @@ function wfDbg(level, source, message, meta) {
 
   // ---------------- sheet (mobile bottom sheet / desktop panel) ----------------
   const SHEET = { collapsed: 32, peek: 168, half: 0.5, full: 0.88, placeMp: 0.4 };
-  function sheetPx(state) { const v = SHEET[state]; return v > 1 ? v : Math.round(window.innerHeight * v); }
+  function sheetPx(state) {
+    if (state === "peek" && $("sheet").classList.contains("route-summary") && !document.body.classList.contains("large")) {
+      // Allow safe-area padding without clipping actions on iPhones.
+      const safe = parseFloat(getComputedStyle($("sheetBody")).paddingBottom) || 6;
+      return Math.max(160 + Math.max(0, safe - 10), Math.round(window.innerHeight * .20));
+    }
+    const v = SHEET[state]; return v > 1 ? v : Math.round(window.innerHeight * v);
+  }
   function setSheet(html, state) {
     $("sheet").classList.remove("category-list");
     $("sheetBody").innerHTML = html; $("sheetBody").scrollTop = 0;
+    $("sheet").classList.toggle("route-summary", !!$("sheetBody").querySelector(".route-mode-tabs"));
     $("sheet").classList.toggle("venue-info", !!$("sheetBody").querySelector(".venue-panel"));
     $("sheet").hidden = false;
     setSheetState(state || $("sheet").dataset.state || "peek");
@@ -2993,7 +3114,7 @@ function wfDbg(level, source, message, meta) {
     h.addEventListener("click",()=>{if(isDesk())expandOrCycle();});
     h.addEventListener("pointercancel",()=>{y0=null;sh.classList.remove("dragging");setSheetState(sh.dataset.state||"half");});
     $("sheetClose").onclick = () => {
-      if(S.mode==="dir" && S.route){
+      if((S.mode==="dir" && S.route) || (S.mode==="place" && S.place)){
         setSheetState("collapsed");h.focus({preventScroll:true});return;
       }
       if (S.filter) {
