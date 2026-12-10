@@ -3462,6 +3462,8 @@ function wfDbg(level, source, message, meta) {
       if (failed && !completed) setStatus("We couldn't find the information needed to guide you through this building. Please try again later.", true);
       else if (failed) setStatus(`Your tour is complete, but ${failed} ${failed === 1 ? "stop" : "stops"} couldn't be shown. You can explore the available stops again.`);
       else setStatus("");
+      const destinationPoiId=routeDestinationPoiId;
+      setTimeout(()=>{if(playbackCurrent(run)&&previewFinished)window.dispatchEvent(new CustomEvent('wf-preview-complete',{detail:{destinationPoiId}}));},0);
     })().catch(error => {
       if (!playbackCurrent(run)) return;
       pause();
@@ -4295,6 +4297,7 @@ function wfDbg(level, source, message, meta) {
   }
 
   function close() {
+    window.dispatchEvent(new Event("wf-preview-closed"));
     hideRouteGuidance();
     returnToNavme();
     cancelPickOnMap();
