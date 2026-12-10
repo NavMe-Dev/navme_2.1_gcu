@@ -37,3 +37,6 @@ platform/viewer/*_navmesh.navmesh
 # OS
 .DS_Store
 Thumbs.db
+
+# Generated photo indexes are prepared from shared storage during service builds.
+platform/photo_locator/indexes/
