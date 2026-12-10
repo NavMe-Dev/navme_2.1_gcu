@@ -24,8 +24,16 @@ def features(image):
     return np.float32([p.pt for p in k]).reshape(-1, 2), d
 
 
-def build(assets, index):
-    scans = json.loads((assets / 'scans.json').read_text())['scans']
+def build(assets, index, building):
+    metadata = assets / 'scans.json'
+    if not metadata.exists(): metadata = assets / 'meta.json'
+    data = json.loads(metadata.read_text())
+    scans = data.get('scans', data.get('sweeps', []))
+    registration_file = assets / 'registration.json'
+    positions = {}
+    if registration_file.exists():
+        registration = json.loads(registration_file.read_text())
+        positions = {str(s['matterport_id']): s['originalPosition'] for s in registration['scans']}
     descriptors, points, refs, offsets = [], [], [], [0]
     for i, scan in enumerate(scans):
         for face in 'fblr':
@@ -41,20 +49,21 @@ def build(assets, index):
             offsets.append(offsets[-1] + len(desc))
             refs.append({'scan_id': str(scan.get('matterport_id') or scan['id']),
                          'display_id': str(scan['id']), 'face': face,
-                         'x': scan['x'], 'y': scan['y'], 'z': scan['z']})
+                         **positions.get(str(scan.get('matterport_id')), {k:scan[k] for k in ('x','y','z')})})
         if (i + 1) % 100 == 0:
             print(f'Indexed {i+1}/{len(scans)} scans', flush=True)
     if not descriptors:
         raise RuntimeError('No valid panorama faces found')
     index.parent.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(index, descriptors=np.concatenate(descriptors), points=np.concatenate(points),
-                        offsets=np.array(offsets), refs=np.array(json.dumps(refs)))
+                        offsets=np.array(offsets), refs=np.array(json.dumps(refs)), building=np.array(building))
     print(f'Index ready: {len(refs)} faces, {len(scans)} scans', flush=True)
 
 
 class Locator:
     def __init__(self, index):
         data = np.load(index, allow_pickle=False)
+        self.building = str(data['building']) if 'building' in data else 'gcu'
         self.desc, self.points, self.offsets = data['descriptors'], data['points'], data['offsets']
         self.refs = json.loads(str(data['refs']))
         self.owner = np.repeat(np.arange(len(self.refs)), np.diff(self.offsets))
@@ -102,7 +111,7 @@ class Locator:
             if (distance > 4 or abs(best['z']-other['z']) > 1.5) and score < other_score * 1.3:
                 return {'success': False, 'message': 'This view matches multiple locations. Try a different sign.'}
         return {**best, 'success': True, 'confidence': min(.99, score/50),
-                'estimated': True, 'inliers': score, 'building': 'gcu'}
+                'estimated': True, 'inliers': score, 'building': self.building}
 
 
 def serve(index, port):
@@ -119,7 +128,7 @@ def serve(index, port):
 
         def do_GET(self):
             if self.path == '/health':
-                self.reply(200, {'ready': True, 'faces': len(locator.refs), 'building': 'gcu'})
+                self.reply(200, {'ready': True, 'faces': len(locator.refs), 'building': locator.building})
             else:
                 self.reply(404, {'success': False})
 
@@ -133,8 +142,8 @@ def serve(index, port):
                 if not 0 < length <= MAX_BODY:
                     self.reply(413, {'success': False}); return
                 data = json.loads(self.rfile.read(length))
-                if data.get('building') not in ('gcu', 'gcu-omr'):
-                    self.reply(400, {'success': False, 'message': 'This service only matches GCU.'}); return
+                if data.get('building') != locator.building:
+                    self.reply(400, {'success': False, 'message': 'Photo campus does not match this service.'}); return
                 raw = base64.b64decode(data['image'], validate=True)
                 with Image.open(io.BytesIO(raw)) as photo:
                     photo = ImageOps.exif_transpose(photo)
@@ -156,12 +165,13 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--index', type=Path, required=True)
     parser.add_argument('--assets', type=Path)
+    parser.add_argument('--building', choices=['gcu','uncc-main-campus'], default='gcu')
     parser.add_argument('--build', action='store_true')
     parser.add_argument('--port', type=int, default=8792)
     args = parser.parse_args()
     if args.build:
         if not args.assets:
             parser.error('--build requires --assets')
-        build(args.assets, args.index)
+        build(args.assets, args.index, args.building)
     else:
         serve(args.index, args.port)

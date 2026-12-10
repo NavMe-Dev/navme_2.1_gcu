@@ -2826,7 +2826,7 @@ function wfDbg(level, source, message, meta) {
       const bslug = (window.WF && WF.building && WF.building.slug) || new URLSearchParams(location.search).get("b") || "gcu";
       if (modelId) fd.append("model_id", modelId);
       if (bslug) fd.append("building", bslug);
-      const url = startRequest ? (window.WF_CONFIG?.photoLocateUrl || "/api/gcu-localize") : vpsLocalizeUrl();
+      const url = startRequest ? (window.WF_CONFIG?.photoLocateUrl || window.WF_PHOTO_LOCATE_URL || "/api/photo-localize") : vpsLocalizeUrl();
       let body = fd, headers = {};
       if (startRequest) {
         const image = await new Promise((resolve, reject) => {
@@ -2838,6 +2838,7 @@ function wfDbg(level, source, message, meta) {
         headers = {"Content-Type":"application/json"};
       }
       const resp = await fetch(url, { method: "POST", headers, body, signal: AbortSignal.timeout(30000) });
+      if (resp.status === 429) { toast("Camera positioning is busy. Please wait a moment and try again."); return; }
       if (!resp.ok) {
         wfDbg("warn", "viewer.photo", "Photo positioning request failed", { status: resp.status });
         let detail = "";
@@ -2847,6 +2848,7 @@ function wfDbg(level, source, message, meta) {
         throw new Error("HTTP " + resp.status + (detail ? (": " + detail) : ""));
       }
       const r = await resp.json();
+      if (startRequest && r.building && r.building !== bslug) { toast("This photo result belongs to a different campus. Please try again."); return; }
       if (!r.success) {
         toast(/reference index/i.test(String(r.message || "")) ? "GCU camera matching needs its campus reference index. Choose a starting point manually for now." : t("viewer.vpsFailed"));
         return;
