@@ -115,7 +115,12 @@ class Locator:
 
 
 def serve(index, port):
-    locator = Locator(index)
+    if index.is_dir():
+        from learned import LearnedLocator
+        ready=json.loads((index/'ready.json').read_text())
+        locator=LearnedLocator(index,ready['building'])
+    else:
+        locator = Locator(index)
     class Handler(BaseHTTPRequestHandler):
         def reply(self, status, data):
             body = json.dumps(data).encode()
@@ -148,7 +153,7 @@ def serve(index, port):
                 with Image.open(io.BytesIO(raw)) as photo:
                     photo = ImageOps.exif_transpose(photo)
                     photo.thumbnail((800, 800))
-                    gray = np.asarray(photo.convert('L'))
+                    gray = np.asarray(photo.convert('RGB' if getattr(locator, 'needs_color', False) else 'L'))
                 self.reply(200, locator.match(gray))
             except Exception as exc:
                 print(f'Photo rejected: {type(exc).__name__}', flush=True)

@@ -71,9 +71,9 @@ def localize():
                 return jsonify(success=False, message='Image is too large'), 413
             image = ImageOps.exif_transpose(image)
             image.thumbnail((800, 800))
-            gray = np.asarray(image.convert('L'))
-        locator = pool.get(data['building'])
-        return jsonify(locator.match(gray))
+            locator = pool.get(data['building'])
+            photo = np.asarray(image.convert('RGB' if getattr(locator, 'needs_color', False) else 'L'))
+        return jsonify(locator.match(photo))
     except Exception:
         return jsonify(success=False, message='Could not read this photo. Please try again.'), 400
     finally:

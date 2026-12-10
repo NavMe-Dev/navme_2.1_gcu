@@ -120,7 +120,10 @@
   function fetchStatus() {
     var q = STATE.building ? ("?b=" + encodeURIComponent(STATE.building)) : "";
     return fetch(STATE.statusUrl + q, { cache: "no-store", credentials: "same-origin" })
-      .then(function (r) { return r.ok ? r.json() : { enabled: false }; })
+      .then(function (r) {
+        if (r.status === 404) { clearInterval(STATE.pollTimer); STATE.pollTimer = null; }
+        return r.ok ? r.json() : { enabled: false };
+      })
       .then(function (j) {
         STATE.lastStatusAt = Date.now();
         applyEnabled(!!(j && j.enabled));

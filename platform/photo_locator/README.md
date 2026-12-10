@@ -43,3 +43,54 @@ The generated matching data is ignored by Git. A static-site-only push cannot pr
 ## Validation
 
 Cropped, brightness-adjusted and recompressed panorama samples matched their source scan IDs. Blank photos were rejected. Hosted dependency tests cover health, CORS preflight, wrong-origin rejection, wrong-campus rejection and matching. Viewer regression tests cover scan selection, floor-safe fallback, retaining the destination and discarding stale results. These are reference-image checks, not a field-accuracy guarantee.
+
+## Live-photo matcher (optional; GCU local validation)
+
+`learned.py` uses pinned XFeat features and LighterGlue verification. It searches
+all indexed campus views, verifies distributed geometric correspondences, and
+rejects competing rooms/floors. It estimates an existing scan location, **not a
+6-DoF phone pose**. No visitor photo is added to the reference index.
+
+The previous ORB index was tested on panorama-derived images and failed the
+provided live MacPannel photo. The learned matcher identified scan 259 near
+MacPannel 3 through the localhost viewer proxy, including JPEG recompression;
+a darker photo variant also matched, a blank image was rejected, and the existing
+scan-760 panorama still matched. These are limited regression samples, not a
+campus-wide accuracy evaluation. More independently labeled phone photos are
+needed before claiming production VPS reliability.
+
+Install `requirements-learned.txt` into a separate virtual environment. Obtain
+XFeat checkpoints from the pinned revision in `vendor/xfeat/NOTICE.md`, then build:
+
+```sh
+python platform/photo_locator/build_learned.py \
+  --reference-index platform/var/data/gcu-photo-index.npz \
+  --assets /path/to/gcu/assets --weights-dir /path/to/xfeat/weights \
+  --output platform/var/data/gcu-live.npz
+```
+
+Use `shared.prepare(index, directory, 'gcu')` to prepare the archive for runtime.
+A prepared local index is currently at `platform/var/data/gcu-live-index` (ignored
+by Git). Start it using the Python environment containing learned dependencies:
+
+```sh
+python platform/photo_locator/server.py \
+  --index platform/var/data/gcu-live-index --port 8792
+```
+
+The GCU Vite `/api/photo-localize` proxy already targets this port. Both the local
+HTTP server and shared Flask API preserve RGB for learned matching; ORB keeps its
+existing grayscale input. Existing `maps.json` manifests and base requirements
+remain unchanged, so pushing code alone does **not** activate learned matching in
+production or change UNCC's matcher.
+
+For hosted activation, first validate resources on the target Linux runtime, then
+package/upload the learned archive with `artifact.py`, set GCU's registry manifest
+to that archive, and install `requirements-learned.txt` in the service build. Use
+the CPU-only Torch distribution on Linux to avoid unused CUDA dependencies.
+Measured local peak memory was about 509 MiB for the compact learned test process,
+without full hosting overhead. The initial configuration peaked around 594 MiB.
+This is not a safe fit for the current 512 MB free service. No paid service change
+has been made. Local endpoint timing (~0.9–1.1 seconds) is not a hosted SLA.
+
+Tests: `PYTHONPATH=platform/photo_locator python -m unittest discover -s platform/photo_locator/tests`.

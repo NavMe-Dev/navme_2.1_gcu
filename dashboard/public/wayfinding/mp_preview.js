@@ -4848,6 +4848,19 @@ function wfDbg(level, source, message, meta) {
     savedPoiViews.set(view.poiId, view);
   }
 
+  const missingCameraViews = new Map();
+  async function fetchCameraView(url, options) {
+    const until = missingCameraViews.get(url);
+    if (until && until > Date.now()) return new Response(null, {status:404});
+    missingCameraViews.delete(url);
+    const response = await fetch(url, options);
+    if (response.status === 404) {
+      if (missingCameraViews.size >= 512) missingCameraViews.delete(missingCameraViews.keys().next().value);
+      missingCameraViews.set(url, Date.now() + 30000);
+    }
+    return response;
+  }
+
   /** Load an authored POI viewpoint without moving the camera. */
   async function ensureSavedPoiView(poi) {
     if (!poi || poi.id == null || !navmeTourUrl || !mpSdk) return false;
@@ -4859,7 +4872,7 @@ function wfDbg(level, source, message, meta) {
     if (!slug || typeof fetch !== "function") return false;
     const apiBase = (cfg.apiBase || (window.WF_CONFIG && WF_CONFIG.apiBase) || "/api/v1/public/").replace(/\/?$/, "/");
     try {
-      const response = await fetch(apiBase + "buildings/" + encodeURIComponent(slug)
+      const response = await fetchCameraView(apiBase + "buildings/" + encodeURIComponent(slug)
         + "/camera-viewpoints/" + encodeURIComponent(key), { cache: "no-store", headers: { Accept: "application/json" } });
       if (!response.ok) return false;
       const data = await response.json();
@@ -4927,7 +4940,7 @@ function wfDbg(level, source, message, meta) {
       const cfg=window.WF?.cfg||{},slug=window.WF?.building?.slug||cfg.slug;
       if(slug){try{
         const base=(cfg.apiBase||window.WF_CONFIG?.apiBase||'/api/v1/public/').replace(/\/?$/,'/');
-        const response=await fetch(base+'buildings/'+encodeURIComponent(slug)+'/camera-viewpoints/'+encodeURIComponent(poi.id),{signal:AbortSignal.timeout(1500)});
+        const response=await fetchCameraView(base+'buildings/'+encodeURIComponent(slug)+'/camera-viewpoints/'+encodeURIComponent(poi.id),{signal:AbortSignal.timeout(1500)});
         if(response.ok){const data=await response.json();if(data.status==='saved'&&data.model_id===model&&String(data.location_id)===String(poi.id))saved=capturedViewpoint(data.viewpoint);}
       }catch(_){}}
       if(saved?.model_id!==model)saved=null;
@@ -4972,7 +4985,7 @@ function wfDbg(level, source, message, meta) {
       if (slug && typeof fetch === "function") {
         const apiBase = (cfg.apiBase || (window.WF_CONFIG && WF_CONFIG.apiBase) || "/api/v1/public/").replace(/\/?$/, "/");
         try {
-          const response = await fetch(apiBase + "buildings/" + encodeURIComponent(slug)
+          const response = await fetchCameraView(apiBase + "buildings/" + encodeURIComponent(slug)
             + "/camera-viewpoints/" + encodeURIComponent(String(poi.id)), {
               cache:"no-store",headers:{Accept:"application/json"},signal:AbortSignal.timeout(1500)
             });
@@ -5025,7 +5038,7 @@ function wfDbg(level, source, message, meta) {
     if (slug && poi.id != null && typeof fetch === "function") {
       const apiBase = (cfg.apiBase || (window.WF_CONFIG && WF_CONFIG.apiBase) || "/api/v1/public/").replace(/\/?$/, "/");
       try {
-        const response = await fetch(apiBase + "buildings/" + encodeURIComponent(slug)
+        const response = await fetchCameraView(apiBase + "buildings/" + encodeURIComponent(slug)
           + "/camera-viewpoints/" + encodeURIComponent(String(poi.id)), {
           cache: "no-store", headers: { Accept: "application/json" }
         });

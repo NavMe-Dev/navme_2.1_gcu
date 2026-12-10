@@ -70,6 +70,7 @@ const cam=()=>{const s=S[cur];return[s.x,s.y,s.z]};
 const depthLo=new Map(), depthHi=new Map(), depthPending=new Map();
 async function inflate(buf){const ds=new DecompressionStream('deflate');return new Uint8Array(await new Response(new Blob([buf]).stream().pipeThrough(ds)).arrayBuffer());}
 function loadDepth(id,hi){
+  if(CFG.depthAvailable===false)return Promise.reject(new Error("Depth maps unavailable for this tour"));
   const cache=hi?depthHi:depthLo,key=(hi?'h':'l')+id;
   if(cache.has(id))return Promise.resolve(cache.get(id));
   if(depthPending.has(key))return depthPending.get(key);

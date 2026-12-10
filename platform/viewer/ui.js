@@ -2850,7 +2850,8 @@ function wfDbg(level, source, message, meta) {
       const r = await resp.json();
       if (startRequest && r.building && r.building !== bslug) { toast("This photo result belongs to a different campus. Please try again."); return; }
       if (!r.success) {
-        toast(/reference index/i.test(String(r.message || "")) ? "GCU camera matching needs its campus reference index. Choose a starting point manually for now." : t("viewer.vpsFailed"));
+        const reason = typeof r.message === "string" ? r.message.trim().slice(0, 240) : "";
+        toast(/reference index/i.test(reason) ? "Campus camera references are unavailable. Choose a starting point manually for now." : (reason || t("viewer.vpsFailed")));
         return;
       }
       if (r.confidence != null && r.confidence < 0.3) {

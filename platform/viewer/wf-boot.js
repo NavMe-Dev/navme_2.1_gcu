@@ -222,6 +222,8 @@
         WFDebug.init({
           building: slug,
           client: "platform-viewer",
+          statusUrl: (cfg.apiBase || window.WF_CONFIG?.apiBase || "/api/v1/public/").replace(/\/?$/, "/") + "debug/status",
+          endpoint: (cfg.apiBase || window.WF_CONFIG?.apiBase || "/api/v1/public/").replace(/\/?$/, "/") + "debug/logs",
           hint: !!(cfg && cfg.debug)
         });
       }

@@ -1,0 +1,5 @@
+-r requirements.txt
+# Optional local/live-photo service. Keep the current free service on base requirements.
+torch==2.15.0
+kornia==0.9.2
+tqdm==4.70.1

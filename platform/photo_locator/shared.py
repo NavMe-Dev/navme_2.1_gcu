@@ -32,6 +32,12 @@ def release_pages(array):
 def prepare(index, dest, campus):
     dest.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(index) as archive:
+        method = str(np.load(archive.open('method.npy'), allow_pickle=False)) if 'method.npy' in archive.namelist() else 'orb'
+        if method not in ('orb', 'xfeat'): raise ValueError('Unsupported index method')
+        if method == 'xfeat':
+            for name in ['xfeat.pt', 'xfeat-lighterglue.pt']:
+                with archive.open(name) as source, (dest/name).open('wb') as target:
+                    shutil.copyfileobj(source, target, 1024*1024)
         for name in ['descriptors.npy','points.npy','offsets.npy','refs.npy','building.npy']:
             if name not in archive.namelist():
                 if name == 'building.npy' and campus == 'gcu': continue
@@ -45,10 +51,11 @@ def prepare(index, dest, campus):
     coarse,owners=[],[]
     for i,(start,end) in enumerate(zip(offsets[:-1],offsets[1:])):
         selected=np.linspace(start,end-1,min(64,end-start),dtype=np.int64)
-        coarse.append(desc[selected]);owners.extend([i]*len(selected))
+        if method == 'xfeat': selected=selected[::2]
+        coarse.append(np.asarray(desc[selected],dtype=np.float32 if method == 'xfeat' else np.uint8));owners.extend([i]*len(selected))
     np.save(dest/'coarse.npy',np.concatenate(coarse))
     np.save(dest/'owners.npy',np.array(owners,dtype=np.int32))
-    (dest/'ready.json').write_text(json.dumps({'building':campus,'faces':len(offsets)-1}))
+    (dest/'ready.json').write_text(json.dumps({'building':campus,'faces':len(offsets)-1,'method':method}))
     release_pages(desc)
 
 class DiskLocator(Locator):
@@ -80,5 +87,12 @@ class CampusPool:
         if campus not in self.maps: raise KeyError(campus)
         if self.campus != campus:
             self.active=None;self.campus=None;gc.collect()
-            self.active=DiskLocator(data_root()/campus,campus);self.campus=campus
+            directory=data_root()/campus
+            ready=json.loads((directory/'ready.json').read_text())
+            if ready.get('method') == 'xfeat':
+                from learned import LearnedLocator
+                self.active=LearnedLocator(directory,campus)
+            else:
+                self.active=DiskLocator(directory,campus)
+            self.campus=campus
         return self.active
