@@ -4416,6 +4416,7 @@ function wfDbg(level, source, message, meta) {
     const url = navmeTourUrl ? (() => {
       const embed = new URL(["/maps/uncc-main-campus/", "/maps/gcu-omr/"].includes(new URL(navmeTourUrl).pathname)
         ? "navme-campus/index.html" : navmeTourUrl, new URL("./wayfinding/", location.origin));
+      if(embed.pathname.endsWith("/navme-campus/index.html"))embed.searchParams.set("basemap","esri");
       embed.searchParams.set("ui", "0");
       embed.searchParams.set("novoice", "1");
       embed.searchParams.set("embed", "1");
