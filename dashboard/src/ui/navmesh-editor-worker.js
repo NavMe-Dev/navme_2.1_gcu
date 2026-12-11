@@ -1,3 +1,4 @@
+import '../../../platform/viewer/wf_navmesh_route.js';
 import {init,exportNavMesh,getNavMeshPositionsAndIndices,NavMeshQuery} from 'recast-navigation';
 import {generateTiledNavMesh} from '@recast-navigation/generators';
 let mesh=null,revision=-1;
@@ -51,8 +52,9 @@ self.onmessage=({data})=>{queue=queue.catch(()=>{}).then(async()=>{
       if(!a?.point||!b?.point||!a.polyRef||!b.polyRef||distance(a.point,data.from)>1||distance(b.point,data.to)>1)throw Error('Place Start and End on the painted mesh (within 1 m).');
       const result=query.computePath(a.point,b.point,{maxPathPolys:4096});
       if(!result.success||!result.path?.length||distance(result.path.at(-1),b.point)>.25)throw Error('No connected route. Paint across the gap, then click Navigate again.');
-      let metres=0;for(let i=1;i<result.path.length;i++)metres+=distance(result.path[i-1],result.path[i]);
-      reply({id:data.id,path:result.path,metres,start:a.point,end:b.point});
+      const path=globalThis.WFNavmeshRoute.centerPath(query,result.path);
+      let metres=0;for(let i=1;i<path.length;i++)metres+=distance(path[i-1],path[i]);
+      reply({id:data.id,path,metres,start:a.point,end:b.point});
     }finally{
       if(query){const filter=query.defaultFilter;query.destroy();filter?.destroy?.();}
       for(const [ref,flags] of disabled)mesh.setPolyFlags(ref,flags);
