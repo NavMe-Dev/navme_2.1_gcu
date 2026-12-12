@@ -404,6 +404,16 @@ export async function createSurfaceTravel({host,assetUrl,S,mobile,onPose,preferP
         const point=at(leg.from+distanceAt(leg.profile,elapsed-leg.start));
 
         const held=elapsed-leg.start-leg.moveMs;
+        if(leg.holdMs>0 && held>=0 && leg.photoId!=null && !panoramas.has(leg.photoId)){
+          // Stop the playback clock until this actual scan's photo is ready.
+          elapsed=leg.start+leg.moveMs;
+          wantedPhotos.add(leg.photoId);
+          requestPhoto(leg.photoId,stats).then(()=>{
+            lastFrame=null;
+            requestAnimationFrame(tick);
+          },reject);
+          return;
+        }
         holdView.visible=leg.holdMs>0 && held>=0 && leg.photoId!=null && panoramas.has(leg.photoId);
         if(holdView.visible){
           holdUniforms.uPhoto.value=panoramas.get(leg.photoId).atlas;

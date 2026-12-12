@@ -384,6 +384,38 @@ function flightCameraPath(ids,scanStops){
     return stop.holdMs>0?{...S[id],pause:true,holdMs:stop.holdMs,photoId:id}:S[id];
   });
 }
+function previewCameraPath(surface,ids,stops,distancePauses=false){
+  const photos=flightCameraPath(ids,stops).map(surface.capturePose);
+  if(!distancePauses || photos.length<2)return photos;
+  const spacing=20.1168;
+  const scans=S.map(surface.capturePose);
+  const points=[photos[0]],used=new Set(ids.map(Number));
+  for(let i=1;i<photos.length;i++){
+    const a=photos[i-1],b=photos[i];
+    const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z;
+    const distance=Math.hypot(dx,dy,dz);
+    let previous=0;
+    for(let target=spacing;target<distance-spacing*.5;target+=spacing){
+      let best=null,score=Infinity;
+      for(const scan of scans){
+        if(used.has(Number(scan.id)))continue;
+        const along=((scan.x-a.x)*dx+(scan.y-a.y)*dy+(scan.z-a.z)*dz)/distance;
+        if(along<=previous+spacing*.5 || along>=distance-spacing*.5 || Math.abs(along-target)>spacing*.5)continue;
+        const t=along/distance;
+        const lateral=Math.hypot(scan.x-a.x-dx*t,scan.y-a.y-dy*t);
+        if(lateral>2 || Math.abs(scan.z-a.z-dz*t)>.8)continue;
+        const rank=Math.abs(along-target)+lateral*3;
+        if(rank<score){best={scan,along};score=rank;}
+      }
+      if(!best)continue;
+      used.add(Number(best.scan.id));previous=best.along;
+      points.push({...best.scan,pause:true,holdMs:1000,photoId:best.scan.id});
+    }
+    points.push(i<photos.length-1?{...b,pause:true,holdMs:Math.max(1000,b.holdMs||0),photoId:b.id}:b);
+  }
+  return points;
+}
+
 async function goTo1(id,opts={}){
   id=+id;if(!(id>=0&&id<S.length))throw new Error('unknown sweep '+id);
   if(mode===MODES.DOLLHOUSE&&!opts.fromDollhouse&&!['instant','transition.instant'].includes(opts.transition))
@@ -427,7 +459,7 @@ async function goTo1(id,opts={}){
     }else{path=scanFlightPath(cur,id);st.pathSource='scan-selection';}
     if(path&&path.length>1){let releaseSurface,turn;try{
       const surface=await ensureSurfaceTravel();
-      const cameraPath=flightCameraPath(path,opts.scanStops).map(surface.capturePose);
+      const cameraPath=previewCameraPath(surface,path,opts.scanStops,Number.isInteger(opts.guidanceIndex));
       const a=cameraPath[0],b=cameraPath[1],flightYaw=(opts.elevatorRide||opts.lockHeading)?worldYaw(yaw0,prev):Math.atan2(-(b.y-a.y),b.x-a.x)*180/Math.PI;
       const scanEye=s=>(Number.isFinite(s.z)?s.z:(Number.isFinite(s.floor)?s.floor:0));
       const flightPitch=(opts.elevatorRide||opts.lockHeading)?p0:Math.atan2(scanEye(b)-scanEye(a),Math.hypot(b.x-a.x,b.y-a.y))*180/Math.PI;
@@ -921,14 +953,14 @@ async function enterWalkthroughFromDollhouse(id,info={}){id=+id;if(!(id>=0&&id<S
   finally{dh?.finishEntry?.();dhEntering=false;}}
 let surfaceTravelLoading=null,surfacePose=null;
 function ensureSurfaceTravel(){
-  if(!surfaceTravelLoading)surfaceTravelLoading=import('./surface-travel.js?v=mobile-flight7')
+  if(!surfaceTravelLoading)surfaceTravelLoading=import('./surface-travel.js?v=photo-pauses100ft')
     .then(mod=>mod.createSurfaceTravel({host:$('#inside'),assetUrl:A,S,mobile:IS_MOBILE,preferPanoramaTiles:!!PB,onPose:(point,view)=>{surfacePose=point?{sweep:cur,mode,position:point,rotation:{x:view.pitch,y:panoYaw(view.yaw,cur)},worldRotation:{x:view.pitch,y:view.yaw},hfov:view.hfov}:null;lastPose='';if(!point){const s=S[cur],pose={sweep:cur,mode,position:{x:s.x,y:s.y,z:s.z},rotation:{x:viewer.getPitch(),y:viewer.getYaw()},worldRotation:{x:viewer.getPitch(),y:worldYaw(viewer.getYaw(),cur)},hfov:viewer.getHfov()};OB['camera.pose'].set(pose);emit('camera.move',pose);}}}))
     .catch(error=>{surfaceTravelLoading=null;throw error;});
   return surfaceTravelLoading;
 }
 function ensureDollhouse(){if(dh)return Promise.resolve(dh);if(dhLoading)return dhLoading;
   const dhFile=/^dh[2345]$/.test(Q.get('dh')||'')?Q.get('dh'):undefined;
-  dhLoading=import('./dollhouse.js?v=campus-overview1').then(mod=>mod.createDollhouse($('#dh'),{assetUrl:A,M,S,ROOMS,PLAN,dhFile,mobile:IS_MOBILE,touch:IS_TOUCH,onSweep:(id,info)=>enterWalkthroughFromDollhouse(id,Object.assign({source:'click'},info||{})),
+  dhLoading=import('./dollhouse.js?v=matched-frame2').then(mod=>mod.createDollhouse($('#dh'),{assetUrl:A,M,S,ROOMS,PLAN,dhFile,mobile:IS_MOBILE,touch:IS_TOUCH,onSweep:(id,info)=>enterWalkthroughFromDollhouse(id,Object.assign({source:'click'},info||{})),
     onTag:id=>String(id).startsWith('category:overviewpoi:')?window.parent.dispatchEvent(new CustomEvent('navme-overview-poi',{detail:String(id).slice(21)})):String(id).startsWith('category:')?emit('category.select',{id:String(id).slice(9)}):navigateTag(id),onTrimDrawn:b=>{trimAdd([Object.assign(b,{label:'Trim '+(OB['trim.data'].get().length+1)})]);}})).then(d=>{dh=d;d.setCurrent(cur);d.setTags(overviewMarkers||OB['tag.data'].get());d.setLabelsVisible(labelsVisible);
     d.setTrims(OB['trim.data'].get(),trimUI);$('#loading').style.display='none';return d;});
   return dhLoading;}
@@ -1017,7 +1049,7 @@ const API={
   Sweep:{moveTo:(id,o)=>goTo(id,o||{}),current:()=>OB['sweep.current'].get(),getData:()=>S.map(s=>sweepInfo(s.id)),
     measureRoute:async legs=>{
       const surface=await ensureSurfaceTravel();
-      return legs.map(leg=>surface.measureRoute(flightCameraPath(leg.path,leg.scanStops).map(surface.capturePose)));
+      return legs.map(leg=>surface.measureRoute(previewCameraPath(surface,leg.path,leg.scanStops,true)));
     }},
   Camera:{getPose:async(options={})=>{
     if(options.thumbnail)return {image:await renderCardPhoto(options.thumbnail)};
